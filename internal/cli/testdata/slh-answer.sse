@@ -1,0 +1,6 @@
+data: {"choices":[{"index":0,"delta":{"content":"The fix is pushed."},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":5,"total_tokens":35}}
+
+data: [DONE]
+

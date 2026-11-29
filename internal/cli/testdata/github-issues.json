@@ -1,0 +1,22 @@
+[
+	{
+		"number": 7,
+		"title": "Crash on empty input",
+		"body": "Steps:\n1. run it with no input",
+		"html_url": "https://github.example.test/acme/app/issues/7",
+		"labels": [{"name": "agent"}]
+	},
+	{
+		"number": 8,
+		"title": "A pull request is not an issue",
+		"body": "",
+		"html_url": "https://github.example.test/acme/app/pull/8",
+		"pull_request": {"url": "https://github.example.test/acme/app/pulls/8"}
+	},
+	{
+		"number": 9,
+		"title": "No description",
+		"body": null,
+		"html_url": "https://github.example.test/acme/app/issues/9"
+	}
+]

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<atq>
+	<!-- A comment is ignored. -->
+	<state dir="${env:ATQ_HOME}/state"/>
+	<api listen="0.0.0.0:7070" token="${env:ATQ_TOKEN}"/>
+	<sandbox docker="podman" shim-binary="${env:ATQ_HOME}/shim">
+		<docker-arg>--memory=4g</docker-arg>
+		<docker-arg> --cpus=2 </docker-arg>
+	</sandbox>
+	<limits wall="90m" iterations="3" llm-requests="0" tokens="2000000"/>
+	<provider name="deepseek" upstream="https://api.deepseek.com/">
+		<header name="Authorization">Bearer ${env:DEEPSEEK_API_KEY}</header>
+		<header name="X-Extra"> plain </header>
+	</provider>
+	<provider name="local" upstream="http://127.0.0.1:8080"/>
+	<repo name="api-cli" upstream="https://github.com/wow-look-at-my/api-cli.git" base="master"/>
+	<repo name="scratch"/>
+	<agent name="slh" image="atq-agent:latest" default="true" platform="linux/amd64" workdir="/src">
+		<env name="FOO"> bar </env>
+		<file path="/home/agent/config.xml">
+			<![CDATA[<slh>
+				<key>value</key>
+			</slh>]]>
+		</file>
+		<run>
+			slh -p "$(cat "$ATQ_PROMPT_FILE")"
+		</run>
+		<continue>
+			slh -c \
+				-p "$(cat "$ATQ_PROMPT_FILE")"
+		</continue>
+	</agent>
+	<agent name="other" image="other:latest">
+		<run>other-agent</run>
+	</agent>
+	<egress>
+		<allow host="proxy.golang.org"/>
+		<allow host="*.npmjs.org"/>
+	</egress>
+	<source name="jira" interval="5m" repo="api-cli" agent="other" priority="-2">
+		<argv>api-cli</argv>
+		<argv> --config </argv>
+		<argv>jira.xml</argv>
+		<on-finish><argv>notify</argv><argv>jira</argv></on-finish>
+	</source>
+	<on-finish><argv>notify-send</argv><argv>task finished</argv></on-finish>
+	<on-finish><argv>true</argv></on-finish>
+</atq>

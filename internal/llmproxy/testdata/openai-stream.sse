@@ -1,0 +1,22 @@
+data: {"choices":[{"delta":{"role":"assistant","content":null,"reasoning_content":"let me "}}]}
+
+data: {"choices":[{"delta":{"reasoning_content":"think"}}]}
+
+data: {"choices":[{"delta":{"content":"I will "}}]}
+
+data: {"choices":[{"delta":{"content":"run it"}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"shell","arguments":"{\"cmd\":"}}]}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"ls\"}"}}]}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":1,"id":"call_2","function":{"name":"read","arguments":"{}"}}]}}]}
+
+: a comment line
+
+data: this line is not JSON
+
+data: {"choices":[],"usage":{"prompt_tokens":30,"completion_tokens":12}}
+
+data: [DONE]
+

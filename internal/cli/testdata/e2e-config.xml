@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The test replaces each @NAME@ before it loads this document. -->
+<atq>
+	<state dir="@STATE@"/>
+	<api listen="@LISTEN@"/>
+	<sandbox shim-binary="@SHIM@">
+		<docker-arg>--memory=512m</docker-arg>
+		<!-- The shim of this test is the test binary. This variable tells that binary which package it runs. -->
+		<docker-arg>--env=GO_TEST_UNIT=github.com/wow-look-at-my/agentic-task-queue/internal/cli</docker-arg>
+	</sandbox>
+	<limits wall="4m" iterations="2" llm-requests="5"/>
+	<provider name="fake" upstream="@LLM@">
+		<header name="Authorization">Bearer ${env:ATQ_E2E_KEY}</header>
+	</provider>
+	<repo name="app" upstream="@UPSTREAM@"/>
+	<agent name="script" image="alpine/git:v2.54.1">
+		<file path="/opt/question.json">{"messages":[{"role":"user","content":"what is the fix?"}]}</file>
+		<file path="/opt/agent.sh"><![CDATA[
+			set -e
+			echo "INTERFACES: $(ls /sys/class/net | tr '\n' ' ')"
+			if wget -q -T 3 -O /dev/null http://1.1.1.1/ 2>/dev/null; then echo "NETWORK: reachable"; else echo "NETWORK: none"; fi
+			echo "KEY-IN-SANDBOX: $(env | grep -c e2e-real-key || true)"
+			echo "MODEL: $(wget -q -O - --header 'Content-Type: application/json' --header 'Authorization: Bearer placeholder' --post-file /opt/question.json "$ATQ_GATEWAY/llm/fake/v1/chat/completions")"
+			echo "fixed by the agent" > fix.txt
+			git add -A
+			git commit -q -m "fix the bug"
+			if git push -q origin HEAD:main 2>/dev/null; then echo "PUSH-MAIN: allowed"; else echo "PUSH-MAIN: refused"; fi
+			git push -q
+			task-done "added fix.txt"
+		]]></file>
+		<run>exec sh /opt/agent.sh</run>
+	</agent>
+</atq>

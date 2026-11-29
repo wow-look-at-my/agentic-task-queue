@@ -1,0 +1,5 @@
+{
+		"choices":[{"message":{"role":"assistant","reasoning_content":"think","content":"hello","tool_calls":[
+			{"id":"c1","function":{"name":"shell","arguments":"{\"cmd\":\"ls\"}"}},
+			{"id":"c2","function":{"name":"read","arguments":"{}"}}]}}],
+		"usage":{"prompt_tokens":11,"completion_tokens":7}}

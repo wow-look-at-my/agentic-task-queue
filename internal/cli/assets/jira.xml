@@ -1,0 +1,52 @@
+<?xml version="1.1" encoding="UTF-8"?>
+<!-- An api-cli config that makes the result of a Jira query a task list for agentic-task-queue. A <source> of the daemon runs the issues command, and an <on-finish> can run the report command. -->
+<config
+	name="atq-jira"
+	schema="https://raw.githubusercontent.com/wow-look-at-my/api-cli-spec/master/api-cli.xsd">
+
+	<description>Jira issues as tasks for agentic-task-queue. JIRA_URL names the site, such as https://example.atlassian.net. JIRA_EMAIL and JIRA_API_TOKEN are the account and its API token.</description>
+
+	<vars>
+		<var name="base"><value expr='{{ .env.JIRA_URL | default "" | trimSuffix "/" }}'/></var>
+		<var name="auth">Basic <value expr='{{ printf "%s:%s" (.env.JIRA_EMAIL | default "") (.env.JIRA_API_TOKEN | default "") | b64enc }}'/></var>
+	</vars>
+
+	<preconditions>
+		<precondition>{{ if not .var.base }}JIRA_URL is not set{{ end }}</precondition>
+		<precondition>{{ if not .env.JIRA_API_TOKEN }}JIRA_API_TOKEN is not set{{ end }}</precondition>
+	</preconditions>
+
+	<command name="issues" description="Print the issues a JQL query finds, as task records.">
+		<flag name="jql" type="string" required="true" description="The query, such as: project = ABC AND labels = agent AND statusCategory != Done."/>
+		<flag name="limit" short="n" type="int" default="50" description="The most issues to return."/>
+		<run>
+			<request method="GET">
+				<url><value name="var.base"/>/rest/api/2/search/jql</url>
+				<query>
+					<param name="jql"><value name="flag.jql"/></param>
+					<param name="fields">summary,description</param>
+					<param name="maxResults"><value name="flag.limit"/></param>
+				</query>
+				<header name="Accept">application/json</header>
+				<header name="Authorization"><value name="var.auth"/></header>
+				<response jq='.issues | map({id: .key, title: .fields.summary, body: (.fields.description // ""), url: ("{{ .var.base }}/browse/" + .key)})'/>
+			</request>
+		</run>
+	</command>
+
+	<command name="report" description="Post the result of an ended task as a comment on its issue. It reads the ATQ_ variables that an on-finish command gets, so it takes no arguments.">
+		<preconditions>
+			<precondition>{{ if not .env.ATQ_EXTERNAL_ID }}ATQ_EXTERNAL_ID is not set; this command runs as an on-finish command of a Jira source{{ end }}</precondition>
+		</preconditions>
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/>/rest/api/2/issue/<value name="env.ATQ_EXTERNAL_ID" as="urlpath"/>/comment</url>
+				<header name="Accept">application/json</header>
+				<header name="Content-Type">application/json</header>
+				<header name="Authorization"><value name="var.auth"/></header>
+				<body>{{ dict "body" (printf "agentic-task-queue ran this as task %s. Outcome: %s.\n\nBranch %s holds %s commits.\n\n%s" .env.ATQ_TASK_ID .env.ATQ_OUTCOME .env.ATQ_BRANCH .env.ATQ_COMMITS (.env.ATQ_SUMMARY | default "")) | toJson }}</body>
+				<response jq="{id: .id}"/>
+			</request>
+		</run>
+	</command>
+</config>
