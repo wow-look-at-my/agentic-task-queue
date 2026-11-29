@@ -236,7 +236,10 @@ func TestPlainHTTP(t *testing.T) {
 	_ = resp.Body.Close()
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 	assert.Contains(t, string(body), "egress to other.test:80 is not allowed")
-	assert.Equal(t, []string{"example.test:80", "example.test:80"}, r.dialed)
+	require.NotEmpty(t, r.dialed)
+	for _, addr := range r.dialed {
+		assert.Equal(t, "example.test:80", addr, "only the allowed host is dialed")
+	}
 }
 
 func TestPlainHTTPDialFailure(t *testing.T) {

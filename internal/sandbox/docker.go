@@ -21,8 +21,8 @@ var entry string
 const (
 	// shimPath is where the daemon puts its own binary in each container.
 	shimPath = "/atq-shim"
-	// label marks every container this package makes.
-	label = "atq.managed=1"
+	// DefaultLabel marks the containers of the daemon.
+	DefaultLabel = "atq.managed=1"
 )
 
 // Container describes one sandbox.
@@ -48,6 +48,15 @@ type Docker struct {
 	Bin string
 	// ShimBinary is the host path of the program that runs inside each container.
 	ShimBinary string
+	// Label marks each container, and Cleanup removes every container that has it. Empty means DefaultLabel.
+	Label string
+}
+
+func (d *Docker) label() string {
+	if d.Label == "" {
+		return DefaultLabel
+	}
+	return d.Label
 }
 
 func (d *Docker) docker(ctx context.Context, args ...string) (string, error) {
@@ -70,7 +79,7 @@ func (d *Docker) remove(name string) error {
 
 // Run makes the container with no network, copies the shim into it, and attaches to its stdio.
 func (d *Docker) Run(ctx context.Context, c Container, serve func(io.ReadCloser, io.WriteCloser), logs func(string)) (code int, err error) {
-	args := []string{"create", "--name", c.Name, "--label", label, "--network", "none", "--interactive"}
+	args := []string{"create", "--name", c.Name, "--label", d.label(), "--network", "none", "--interactive"}
 	if c.Platform != "" {
 		args = append(args, "--platform", c.Platform)
 	}
@@ -155,9 +164,9 @@ func scanLines(r io.Reader, fn func(string)) {
 	}
 }
 
-// Cleanup removes every container that carries the label of this package.
+// Cleanup removes every container that carries the label.
 func (d *Docker) Cleanup(ctx context.Context) error {
-	out, err := d.docker(ctx, "ps", "--all", "--quiet", "--filter", "label="+label)
+	out, err := d.docker(ctx, "ps", "--all", "--quiet", "--filter", "label="+d.label())
 	if err != nil {
 		return err
 	}
