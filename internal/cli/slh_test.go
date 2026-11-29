@@ -51,6 +51,8 @@ func serveDocument(t *testing.T, listen, document string) string {
 	ctx, stop := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 	rootCmd.SetArgs([]string{"serve", "--config", configFile})
+	// cobra keeps the context of an earlier run on a subcommand, and that context has ended.
+	serveCmd.SetContext(ctx)
 	go func() { served <- rootCmd.ExecuteContext(ctx) }()
 	t.Cleanup(func() {
 		stop()
