@@ -1,3 +1,5 @@
+// main.go holds Version.
+
 package main
 
 import (

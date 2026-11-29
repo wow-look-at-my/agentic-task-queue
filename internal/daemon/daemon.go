@@ -49,7 +49,8 @@ func Run(ctx context.Context, o Options) error {
 		if err != nil {
 			return err
 		}
-		box = &sandbox.Docker{Bin: cfg.Sandbox.Docker, ShimBinary: shim}
+		// The label names the state directory, so a daemon removes only the sandboxes of its own state.
+		box = &sandbox.Docker{Bin: cfg.Sandbox.Docker, ShimBinary: shim, Label: "atq.state=" + cfg.StateDir}
 	}
 	logs := transcript.NewRegistry(filepath.Join(cfg.StateDir, "tasks"))
 	loop := &runner.Runner{Cfg: cfg, Store: store, Git: repos, Box: box, Logs: logs}
