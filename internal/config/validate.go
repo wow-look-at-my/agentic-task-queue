@@ -133,8 +133,10 @@ func agentBody(n *node, a *Agent) error {
 		if err != nil {
 			return err
 		}
-		if !path.IsAbs(p) {
-			return fmt.Errorf("%s: file path=%q must be an absolute path", n, p)
+		// The shim fills these placeholders with absolute paths of the sandbox.
+		rooted := path.IsAbs(p) || strings.HasPrefix(p, "${ATQ_HOME}/") || strings.HasPrefix(p, "${HOME}/")
+		if !rooted {
+			return fmt.Errorf("%s: file path=%q must be an absolute path, or start with ${ATQ_HOME}/ or ${HOME}/", n, p)
 		}
 		if err := plain(f, f.text); err != nil {
 			return err
