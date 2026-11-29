@@ -1,0 +1,6 @@
+[
+	{"id": "ABC-1", "title": " Crash on empty input ", "body": "Steps:\n1. run it", "url": "https://tracker.example.test/ABC-1"},
+	{"id": 42, "title": "Numeric id", "repo": "lib", "agent": "other", "priority": 7},
+	{"id": "ABC-3", "title": "Unknown repo", "repo": "nope"},
+	{"id": "ABC-4", "title": "Unknown agent", "agent": "nope"}
+]

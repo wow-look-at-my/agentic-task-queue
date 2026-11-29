@@ -1,0 +1,236 @@
+:root {
+	color-scheme: dark light;
+	--bg: #14161a;
+	--panel: #1c1f25;
+	--line: #2e333c;
+	--text: #d8dce3;
+	--dim: #8b93a1;
+	--accent: #6cb2ff;
+	--good: #5fd08a;
+	--bad: #ff7b72;
+	--warn: #e3b341;
+	--gap: 0.75rem;
+}
+
+@media (prefers-color-scheme: light) {
+	:root {
+		--bg: #f5f6f8;
+		--panel: #ffffff;
+		--line: #d5d9e0;
+		--text: #1d2129;
+		--dim: #5d6675;
+		--accent: #0b61c9;
+		--good: #1a7f43;
+		--bad: #c62828;
+		--warn: #8a6100;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font: 14px/1.45 system-ui, sans-serif;
+}
+
+body > header {
+	display: flex;
+	align-items: center;
+	gap: var(--gap);
+	padding: var(--gap);
+	border-bottom: 1px solid var(--line);
+}
+
+h1,
+h2 {
+	margin: 0;
+	font-size: 1rem;
+}
+
+main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: var(--gap);
+	padding: var(--gap);
+}
+
+section {
+	min-width: 0;
+	padding: var(--gap);
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+}
+
+input,
+select,
+textarea,
+button {
+	font: inherit;
+	color: inherit;
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	padding: 0.3rem 0.5rem;
+}
+
+button {
+	cursor: pointer;
+}
+
+button:hover {
+	border-color: var(--accent);
+}
+
+form {
+	display: grid;
+	gap: 0.5rem;
+	margin-bottom: var(--gap);
+}
+
+fieldset {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+fieldset input[type="number"] {
+	width: 5rem;
+}
+
+output {
+	color: var(--dim);
+}
+
+#form-error,
+[data-kind="error"],
+[data-status="failed"] {
+	color: var(--bad);
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+th,
+td {
+	padding: 0.35rem 0.5rem;
+	text-align: left;
+	vertical-align: top;
+	border-top: 1px solid var(--line);
+}
+
+th {
+	color: var(--dim);
+	font-weight: normal;
+	border-top: 0;
+}
+
+tbody tr {
+	cursor: pointer;
+}
+
+tbody tr:hover,
+tbody tr[aria-selected="true"] {
+	background: var(--bg);
+}
+
+td button {
+	padding: 0 0.4rem;
+}
+
+[data-status="running"] {
+	color: var(--accent);
+}
+
+[data-status="done"] {
+	color: var(--good);
+}
+
+[data-status="gave_up"],
+[data-status="held"] {
+	color: var(--warn);
+}
+
+[data-status="cancelled"] {
+	color: var(--dim);
+}
+
+dl {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 0.15rem var(--gap);
+	margin: var(--gap) 0;
+}
+
+dt {
+	color: var(--dim);
+}
+
+dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+pre,
+code,
+#transcript {
+	font: 12px/1.5 ui-monospace, monospace;
+}
+
+pre {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+#transcript {
+	margin: var(--gap) 0 0;
+	padding: 0;
+	list-style: none;
+	max-height: 70vh;
+	overflow: auto;
+}
+
+#transcript li {
+	display: grid;
+	grid-template-columns: 7rem minmax(0, 1fr);
+	gap: 0.5rem;
+	padding: 0.2rem 0;
+	border-top: 1px solid var(--line);
+}
+
+#transcript b {
+	color: var(--dim);
+	font-weight: normal;
+}
+
+[data-kind="assistant"] pre {
+	color: var(--good);
+}
+
+[data-kind="tool_call"] pre,
+[data-kind="user"] pre {
+	color: var(--accent);
+}
+
+[data-kind="system"],
+[data-kind="usage"],
+[data-kind="thinking"] {
+	color: var(--dim);
+}
+
+@media (max-width: 900px) {
+	main {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

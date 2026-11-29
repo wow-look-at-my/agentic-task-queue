@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="color-scheme" content="dark light">
+	<title>agentic-task-queue</title>
+	<link rel="stylesheet" href="app.css">
+	<script type="module" src="app.js"></script>
+</head>
+<body>
+	<header>
+		<h1>agentic-task-queue</h1>
+		<output id="runner">connecting</output>
+		<button id="pause" type="button">Pause</button>
+	</header>
+	<main>
+		<section id="queue">
+			<form id="task-form">
+				<input name="title" placeholder="Task title" required>
+				<textarea name="body" rows="4" placeholder="What must the agent do? It gets this text and nothing else."></textarea>
+				<fieldset>
+					<label>Repo <select name="repo"></select></label>
+					<label>Agent <select name="agent"></select></label>
+					<label>Base branch <input name="base" placeholder="default"></label>
+					<label>Priority <input name="priority" type="number" value="0"></label>
+					<label><input name="hold" type="checkbox"> Hold</label>
+					<button type="submit">Add task</button>
+					<button type="reset" hidden>Stop editing</button>
+				</fieldset>
+				<output id="form-error"></output>
+			</form>
+			<table id="tasks">
+				<thead>
+					<tr><th>Id</th><th>Status</th><th>Task</th><th>Repo</th><th>Result</th><th></th></tr>
+				</thead>
+				<tbody></tbody>
+			</table>
+		</section>
+		<section id="detail" hidden>
+			<h2></h2>
+			<dl></dl>
+			<pre id="review"></pre>
+			<ol id="transcript"></ol>
+		</section>
+	</main>
+</body>
+</html>

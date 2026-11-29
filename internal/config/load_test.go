@@ -235,6 +235,39 @@ func TestParseErrors(t *testing.T) {
 	}
 }
 
+func TestFilePathPlaceholders(t *testing.T) {
+	for _, path := range []string{"/etc/agent.conf", "${ATQ_HOME}/agent.xml", "${HOME}/.config/agent/config.xml"} {
+		cfg, err := Parse([]byte(doc(`<agent name="a" image="img"><file path="`+path+`">x</file><run>go</run></agent>`)), env(nil))
+		require.NoError(t, err, path)
+		assert.Equal(t, path, cfg.Agents[0].Files[0].Path)
+	}
+}
+
+// The example config at the root of the repository must stay a config that the daemon accepts.
+func TestExampleConfig(t *testing.T) {
+	data, err := os.ReadFile("../../config.example.xml")
+	require.NoError(t, err)
+	cfg, err := Parse(data, env(map[string]string{"HOME": "/home/me", "DEEPSEEK_API_KEY": "sk-real"}))
+	require.NoError(t, err)
+
+	assert.Equal(t, "/home/me/.local/state/agentic-task-queue", cfg.StateDir)
+	provider, ok := cfg.Provider("deepseek")
+	require.True(t, ok)
+	assert.Equal(t, []Header{{Name: "Authorization", Value: "Bearer sk-real"}}, provider.Headers)
+
+	agent, ok := cfg.Agent("")
+	require.True(t, ok)
+	assert.Equal(t, "slh", agent.Name)
+	require.Len(t, agent.Files, 1)
+	assert.Equal(t, "${ATQ_HOME}/slh.xml", agent.Files[0].Path)
+	assert.True(t, strings.HasPrefix(agent.Files[0].Content, "<?xml"), "the XML declaration must be the first bytes of the file")
+	assert.Contains(t, agent.Files[0].Content, "<base-url>${ATQ_GATEWAY}/llm/deepseek/v1</base-url>")
+	assert.NotContains(t, agent.Files[0].Content, "sk-real")
+	assert.Contains(t, agent.Continue, " -c ")
+	assert.Empty(t, cfg.Egress)
+	assert.Empty(t, cfg.Sources)
+}
+
 func TestLoopbackNeedsNoToken(t *testing.T) {
 	for _, listen := range []string{"127.0.0.1:1", "localhost:1", "[::1]:1"} {
 		_, err := Parse([]byte(doc(agent+`<api listen="`+listen+`"/>`)), env(nil))

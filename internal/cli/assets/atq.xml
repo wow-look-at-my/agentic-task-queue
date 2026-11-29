@@ -1,0 +1,227 @@
+<?xml version="1.1" encoding="UTF-8"?>
+<!-- The api-cli config that is the command line client of the agentic-task-queue daemon. The install-cli command writes it next to a wrapper script named atq. -->
+<config
+	name="atq"
+	schema="https://raw.githubusercontent.com/wow-look-at-my/api-cli-spec/master/api-cli.xsd">
+
+	<description>Client for the agentic-task-queue daemon: add, order, watch and review tasks. ATQ_URL names the daemon, and the default is http://127.0.0.1:7070. ATQ_TOKEN holds the token when the daemon needs one.</description>
+
+	<vars>
+		<var name="base"><value name="env.ATQ_URL" default="http://127.0.0.1:7070"/></var>
+		<var name="token"><value name="env.ATQ_TOKEN" default=""/></var>
+	</vars>
+
+	<!-- Every leaf that reads uses this request. A leaf that changes something has a request of its own, because the method is fixed text. -->
+	<run>
+		<request method="GET">
+			<url><value name="var.base"/><value name="entry.path"/></url>
+			<query from="entry.query"/>
+			<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+			<response/>
+		</request>
+	</run>
+
+	<command name="status" description="Show what the daemon does now: the running task, a pause, the reason the queue is blocked, and each polled list.">
+		<entry><path>/api/status</path></entry>
+	</command>
+
+	<command name="pause" description="Let the current task finish, and start no new one.">
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/>/api/pause</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="resume" description="Let the daemon start tasks again.">
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/>/api/resume</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="list" description="List the tasks: the running one, then the queue in run order, then ended tasks.">
+		<flag name="status" type="string" default="" description="Keep only these statuses, separated by commas: queued, held, running, done, gave_up, failed, cancelled."/>
+		<fields>
+			<field name="id">id</field>
+			<field name="status">status</field>
+			<field name="prio">priority</field>
+			<field name="repo">repo</field>
+			<field name="title" truncate="60">title</field>
+			<field name="result" show_in="!json" expr="{{ if .result }}{{ .result.outcome }}, {{ .result.commits }} commits{{ if .result.salvaged }}, salvaged{{ end }}{{ else if .note }}waiting: {{ .note }}{{ end }}"/>
+			<field name="branch" show_in="json">branch</field>
+			<field name="result" show_in="json">result</field>
+		</fields>
+		<entry>
+			<path>/api/tasks</path>
+			<query><param name="status"><value name="flag.status"/></param></query>
+		</entry>
+	</command>
+
+	<command name="show" description="Show one task with its result.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<entry><path>/api/tasks/<value name="arg.id"/></path></entry>
+	</command>
+
+	<command name="add" description="Put a new task at the end of the queue. The agent gets the title and the body, and nothing else.">
+		<arg name="title" type="string" required="true" description="One line that names the task."/>
+		<flag name="body" short="b" type="string" default="" description="What the agent must do, with everything it needs to know."/>
+		<flag name="repo" short="r" type="string" default="" description="The configured repository that gets the task branch. Not needed when the daemon has one repository."/>
+		<flag name="agent" type="string" default="" description="A configured agent. The default agent when empty."/>
+		<flag name="base" type="string" default="" description="The branch to start from. The base of the repository when empty."/>
+		<flag name="read" type="string-slice" description="One more repository the agent can read. Repeat the flag for more."/>
+		<flag name="priority" short="p" type="int" default="0" description="A higher number runs sooner."/>
+		<flag name="hold" type="bool" description="Keep the task in the queue, and do not run it until it is released."/>
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/>/api/tasks</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<header name="Content-Type">application/json</header>
+				<body>{{ dict "title" .arg.title "body" .flag.body "repo" .flag.repo "agent" .flag.agent "base" .flag.base "read_repos" .flag.read "priority" .flag.priority "hold" .flag.hold | toJson }}</body>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="edit" description="Change a task that waits in the queue. A flag that is absent leaves its field as it is.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<flag name="title" type="string" default=""/>
+		<flag name="body" short="b" type="string" default=""/>
+		<flag name="repo" short="r" type="string" default=""/>
+		<flag name="agent" type="string" default=""/>
+		<flag name="base" type="string" default=""/>
+		<flag name="priority" short="p" type="string" default="" description="A higher number runs sooner."/>
+		<run>
+			<request method="PATCH">
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/></url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<header name="Content-Type">application/json</header>
+				<body><![CDATA[{{ $b := dict }}{{ range $k := list "title" "body" "repo" "agent" "base" }}{{ with index $.flag $k }}{{ $_ := set $b $k . }}{{ end }}{{ end }}{{ with .flag.priority }}{{ $_ := set $b "priority" (atoi .) }}{{ end }}{{ $b | toJson }}]]></body>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="hold" description="Keep a queued task in the queue, and do not run it.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<run>
+			<request method="PATCH">
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/></url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<header name="Content-Type">application/json</header>
+				<body>{"hold":true}</body>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="release" description="Let a held task run.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<run>
+			<request method="PATCH">
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/></url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<header name="Content-Type">application/json</header>
+				<body>{"hold":false}</body>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="top" description="Make a waiting task the next one to run.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/top</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="bottom" description="Make a waiting task the last one to run.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/bottom</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="cancel" description="Stop a running task, or take a waiting task out of the queue. A stopped run still saves its work to the task branch.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/cancel</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="retry" description="Put an ended task back into the queue. The next run continues on the same branch.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<flag name="reset" type="bool" description="Move the task branch back to its base first, so the next run starts with no earlier work."/>
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/retry</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<header name="Content-Type">application/json</header>
+				<body>{{ dict "reset" .flag.reset | toJson }}</body>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="rm" description="Delete a task that does not run. Its branch and its transcript stay on disk." confirm="Delete task {{ .arg.id }}?">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<run>
+			<request method="DELETE">
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/></url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response/>
+			</request>
+		</run>
+	</command>
+
+	<command name="review" description="Show the commits of a task and the commands that fetch its branch.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<fields>
+			<field name="repo">repo</field>
+			<field name="branch">branch</field>
+			<field name="base">base</field>
+			<field name="changes">changes</field>
+			<field name="fetch">fetch</field>
+			<field name="store">store</field>
+		</fields>
+		<entry><path>/api/tasks/<value name="arg.id"/>/review</path></entry>
+	</command>
+
+	<command name="logs" description="Print the transcript of a task: the conversation with the model, the output of the agent, and the notes of the daemon.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<run decode="text">
+			<request>
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/transcript?format=text</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+			</request>
+		</run>
+	</command>
+
+	<command name="follow" description="Print the transcript of a task and keep printing as the run goes on. It ends when the run ends.">
+		<arg name="id" type="int" required="true" description="Task id."/>
+		<stream mode="lines"/>
+		<run>
+			<request>
+				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/transcript?format=text&amp;follow=1</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+			</request>
+		</run>
+	</command>
+</config>

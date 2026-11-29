@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	A starting point for agentic-task-queue. Copy it to ~/.config/agentic-task-queue/config.xml and change it.
+	Check it with: agentic-task-queue check-config
+
+	Only <state>, <api>, <sandbox> and a provider <header> read the host environment, with ${env:NAME}.
+	Everything inside <agent> reaches the sandbox, so a host secret cannot be put there.
+-->
+<atq>
+	<!-- The queue file, the repositories that hold all agent work, and the transcripts. -->
+	<state dir="${env:HOME}/.local/state/agentic-task-queue"/>
+
+	<!-- The web page and the API for the atq command. A listener that is not loopback needs token="...". -->
+	<api listen="127.0.0.1:7070"/>
+
+	<!-- What ends one run. iterations counts how often the agent is started again after it stops with no declaration. -->
+	<limits wall="60m" iterations="5" llm-requests="400" tokens="0"/>
+
+	<!-- More arguments for docker create. The daemon always adds the option that removes the network. -->
+	<sandbox>
+		<docker-arg>--memory=4g</docker-arg>
+		<docker-arg>--cpus=2</docker-arg>
+		<docker-arg>--pids-limit=1024</docker-arg>
+	</sandbox>
+
+	<!--
+		A model API. The sandbox reaches it as ${ATQ_GATEWAY}/llm/deepseek/..., and the daemon puts the real key on each request.
+		The key stays in the environment of the daemon.
+	-->
+	<provider name="deepseek" upstream="https://api.deepseek.com">
+		<header name="Authorization">Bearer ${env:DEEPSEEK_API_KEY}</header>
+	</provider>
+
+	<!--
+		A repository the agents work on. The daemon fetches upstream with your own git credentials before each run.
+		Each task gets one branch in <state dir>/git/<name>.git, and nothing is ever pushed to upstream.
+	-->
+	<repo name="api-cli" upstream="https://github.com/wow-look-at-my/api-cli.git"/>
+
+	<!-- How to run the agent. The README shows how to build this image from images/agent-slh. -->
+	<agent name="slh" image="atq-agent-slh:latest" default="true">
+		<file path="${ATQ_HOME}/slh.xml"><![CDATA[
+			<?xml version="1.1" encoding="UTF-8"?>
+			<slh xmlns="https://slh.dev/xsd/config/1" version="1">
+				<providers>
+					<provider id="queue" label="Task queue gateway">
+						<base-url>${ATQ_GATEWAY}/llm/deepseek/v1</base-url>
+						<dialect>openai</dialect>
+						<credential><literal>the-task-queue-holds-the-real-key</literal></credential>
+						<models><model id="deepseek-chat"><display-name>DeepSeek</display-name></model></models>
+					</provider>
+				</providers>
+				<roles><role name="main" provider="queue" model="deepseek-chat"/></roles>
+				<catalogue enabled="false"/>
+			</slh>
+		]]></file>
+		<run>slh --config "$ATQ_HOME/slh.xml" --dangerously-allow-all --output json -p "$(cat "$ATQ_PROMPT_FILE")"</run>
+		<continue>slh --config "$ATQ_HOME/slh.xml" --dangerously-allow-all --output json -c -p "$(cat "$ATQ_PROMPT_FILE")"</continue>
+	</agent>
+
+	<!--
+		Hosts a sandbox can reach through the proxy of the daemon. With no <allow>, a sandbox reaches no host at all.
+	<egress>
+		<allow host="goproxy.pazer.build"/>
+	</egress>
+	-->
+
+	<!-- A <source> polls another list, such as GitHub issues or Jira. The README shows one. -->
+</atq>
