@@ -5,6 +5,8 @@
 	<api listen="@LISTEN@"/>
 	<sandbox shim-binary="@SHIM@">
 		<docker-arg>--memory=512m</docker-arg>
+		<!-- The shim of this test is the test binary. This variable tells that binary which package it runs. -->
+		<docker-arg>--env=GO_TEST_UNIT=github.com/wow-look-at-my/agentic-task-queue/internal/cli</docker-arg>
 	</sandbox>
 	<limits wall="4m" iterations="2" llm-requests="5"/>
 	<provider name="fake" upstream="@LLM@">
