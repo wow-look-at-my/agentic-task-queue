@@ -150,7 +150,7 @@ func TestOpenAIPlainResponse(t *testing.T) {
 	assert.EqualValues(t, 11, last.Data["input_tokens"])
 
 	// The agent sends its history again, with one new message.
-	next := strings.Replace(request, `]}`, `,{"role":"user","content":"and now?"}]}`, 1)
+	next := strings.TrimSuffix(strings.TrimSpace(request), `]}`) + `,{"role":"user","content":"and now?"}]}`
 	r.mu.Lock()
 	r.evs = nil
 	r.mu.Unlock()
