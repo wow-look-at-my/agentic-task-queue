@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +28,9 @@ var slhToolCall string
 
 //go:embed testdata/slh-answer.sse
 var slhAnswer string
+
+// finishCommand finds the path of the task-done command in a prompt.
+var finishCommand = regexp.MustCompile(`[A-Za-z0-9/_.-]+/bin/task-done`)
 
 // slhImageVar names the image of images/agent-slh. The image holds a private package, so a machine without it cannot run this test.
 const slhImageVar = "ATQ_TEST_SLH_IMAGE"
@@ -106,6 +110,10 @@ func TestSLHProfileRunsATask(t *testing.T) {
 	var sawKey, sawPath string
 	var bodies []string
 	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		sawKey, sawPath = r.Header.Get("Authorization"), r.URL.Path
@@ -117,7 +125,8 @@ func TestSLHProfileRunsATask(t *testing.T) {
 			_, _ = io.WriteString(w, slhAnswer)
 			return
 		}
-		_, _ = io.WriteString(w, slhToolCall)
+		// slh gives a tool an empty environment, so the model must use the path that the prompt names.
+		_, _ = io.WriteString(w, strings.ReplaceAll(slhToolCall, "@FINISH@", finishCommand.FindString(string(body))))
 	}))
 	defer llm.Close()
 

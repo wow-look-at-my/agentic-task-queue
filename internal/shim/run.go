@@ -98,6 +98,12 @@ func Run(ctx context.Context, o Options) error {
 	return nil
 }
 
+// The author of each commit that an agent makes.
+const (
+	agentName  = "atq agent"
+	agentEmail = "atq-agent@localhost"
+)
+
 var placeholder = regexp.MustCompile(`\$\{(ATQ_[A-Z_]+|HOME)\}`)
 
 // expand fills the sandbox placeholders of a configured value. It leaves every other ${...} alone.
@@ -184,9 +190,9 @@ func (s *session) prepare(ctx context.Context, spec gateway.Spec) (map[string]st
 	}
 	gitconfig := filepath.Join(s.home, "gitconfig")
 	files := map[string]string{
-		filepath.Join(s.home, "prompt.md"):   spec.Prompt,
-		filepath.Join(s.home, "continue.md"): spec.Continue,
-		gitconfig:                            "[user]\n\tname = atq agent\n\temail = atq-agent@localhost\n[safe]\n\tdirectory = *\n[push]\n\tautoSetupRemote = true\n",
+		filepath.Join(s.home, "prompt.md"):   expand(spec.Prompt, vars),
+		filepath.Join(s.home, "continue.md"): expand(spec.Continue, vars),
+		gitconfig:                            "[user]\n\tname = " + agentName + "\n\temail = " + agentEmail + "\n[safe]\n\tdirectory = *\n[push]\n\tautoSetupRemote = true\n",
 	}
 	for _, f := range spec.Files {
 		files[expand(f.Path, vars)] = expand(f.Content, vars)
@@ -200,7 +206,7 @@ func (s *session) prepare(ctx context.Context, spec gateway.Spec) (map[string]st
 		}
 	}
 	for name, status := range map[string]string{"task-done": "done", "task-giveup": "gave_up"} {
-		script := strings.NewReplacer("@SELF@", s.self, "@STATUS@", status).Replace(taskCommand)
+		script := strings.NewReplacer("@SELF@", s.self, "@STATUS@", status, "@GATEWAY@", s.base).Replace(taskCommand)
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
 			return nil, err
 		}
@@ -232,6 +238,12 @@ func (s *session) prepare(ctx context.Context, spec gateway.Spec) (map[string]st
 	}
 	if _, err := s.git(ctx, spec.Workdir, "clone", "--quiet", "--branch", spec.Branch, s.base+"/git/"+spec.Repo+".git", repoDir); err != nil {
 		return nil, err
+	}
+	// The checkout carries the identity itself. An agent can run git with an environment that lacks GIT_CONFIG_GLOBAL.
+	for _, setting := range [][2]string{{"user.name", agentName}, {"user.email", agentEmail}, {"push.autoSetupRemote", "true"}} {
+		if _, err := s.git(ctx, repoDir, "config", setting[0], setting[1]); err != nil {
+			return nil, err
+		}
 	}
 	for _, name := range spec.ReadRepos {
 		if _, err := s.git(ctx, spec.Workdir, "clone", "--quiet", s.base+"/git/"+name+".git", filepath.Join(spec.Workdir, name)); err != nil {

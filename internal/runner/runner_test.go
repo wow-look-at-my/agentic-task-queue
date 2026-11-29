@@ -75,6 +75,18 @@ func TestAgentGivesUp(t *testing.T) {
 	assert.Zero(t, got.Result.Commits)
 }
 
+// Some agents run each tool with an empty environment. The commit, the push and the declaration must still work.
+func TestAgentWithAnEmptyToolEnvironment(t *testing.T) {
+	w := newWorld(t, agentScript(t, "clean-env.sh"), "", nil)
+	task := w.add(queue.Task{Title: "Fix the bug"})
+	w.start()
+	got := w.ended(task.ID)
+	require.Equal(t, queue.StatusDone, got.Status, w.transcript(task.ID))
+	assert.Equal(t, "fixed with an empty environment", got.Result.Summary)
+	assert.Equal(t, 1, got.Result.Commits)
+	assert.Equal(t, "atq agent <atq-agent@localhost>", git(t, w.git.Path("app"), "log", "-1", "--format=%an <%ae>", got.Branch))
+}
+
 func TestContinueUntilTheAgentDeclares(t *testing.T) {
 	w := newWorld(t, agentScript(t, "idle.sh"), agentScript(t, "happy.sh"), nil)
 	task := w.add(queue.Task{Title: "Needs a push"})
