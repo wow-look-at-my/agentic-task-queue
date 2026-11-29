@@ -1,5 +1,7 @@
 package config
 
+import _ "embed"
+
 import (
 	"os"
 	"path/filepath"
@@ -56,7 +58,7 @@ func TestParseFullDocument(t *testing.T) {
 	assert.Equal(t, "linux/amd64", slh.Platform)
 	assert.Equal(t, "/src", slh.Workdir)
 	assert.Equal(t, []Header{{Name: "FOO", Value: "bar"}}, slh.Env)
-	assert.Equal(t, []File{{Path: "/home/agent/config.xml", Content: "<slh>\n\t<key>value</key>\n</slh>"}}, slh.Files)
+	assert.Equal(t, []File{{Path: "/home/agent/config.xml", Content: testParseFullDocumentXml}}, slh.Files)
 	assert.Equal(t, `slh -p "$(cat "$ATQ_PROMPT_FILE")"`, slh.Run)
 	assert.Equal(t, "slh -c \\\n\t-p \"$(cat \"$ATQ_PROMPT_FILE\")\"", slh.Continue)
 	other := cfg.Agents[1]
@@ -272,3 +274,6 @@ func TestDefaultPath(t *testing.T) {
 	t.Setenv("HOME", "/home/me")
 	assert.True(t, strings.HasSuffix(DefaultPath(), "/home/me/.config/agentic-task-queue/config.xml"))
 }
+
+//go:embed testdata/test-parse-full-document.xml
+var testParseFullDocumentXml string
