@@ -5,7 +5,7 @@ A Go daemon that runs queued tasks through coding agents, one at a time, each in
 ## Build and test
 
 - Run `go-toolchain` with no arguments in the repository root. Never run a bare `go` command.
-- A missing one fails the test that needs it.
+- The tests run real programs. A test fails when its program is missing. `skills/architecture/SKILL.md` lists them.
 - Run `slopfix check .` before each push. CI runs the same check.
 
 ## Rules every change keeps

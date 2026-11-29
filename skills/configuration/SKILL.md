@@ -92,6 +92,8 @@ The same names, without `${}`, are environment variables of the agent process.
 
 Point the agent at the model through the gateway, and give it any text as its API key. The daemon drops the credential headers of the sandbox and adds the ones of the `<provider>`.
 
+Some agents run each tool with an empty environment. The git identity and the task commands still work there, because the checkout and the prompt carry them. The proxy variables of `<egress>` do not reach such a tool.
+
 A `<file>` path is absolute, or starts with `${ATQ_HOME}/` or `${HOME}/`. The content loses its common indentation, so the first byte of a CDATA block can be `<?xml`.
 
 ## Sources
