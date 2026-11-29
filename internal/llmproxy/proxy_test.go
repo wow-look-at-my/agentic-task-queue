@@ -1,5 +1,7 @@
 package llmproxy
 
+import _ "embed"
+
 import (
 	"bytes"
 	"encoding/json"
@@ -121,17 +123,8 @@ func TestCredentialsAreSwapped(t *testing.T) {
 }
 
 func TestOpenAIPlainResponse(t *testing.T) {
-	r := newRig(t, config.Limits{}, jsonReply(`{
-		"choices":[{"message":{"role":"assistant","reasoning_content":"think","content":"hello","tool_calls":[
-			{"id":"c1","function":{"name":"shell","arguments":"{\"cmd\":\"ls\"}"}},
-			{"id":"c2","function":{"name":"read","arguments":"{}"}}]}}],
-		"usage":{"prompt_tokens":11,"completion_tokens":7}}`))
-	request := `{"messages":[
-		{"role":"system","content":"be brief"},
-		{"role":"user","content":"hi"},
-		{"role":"assistant","content":"earlier answer"},
-		{"role":"tool","tool_call_id":"c0","content":"tool output"},
-		{"role":"user","content":[{"type":"text","text":"part one"},{"type":"image_url"}]}]}`
+	r := newRig(t, config.Limits{}, jsonReply(testOpenAIPlainResponseJson))
+	request := testOpenAIPlainResponseJson2
 	status, _ := post(t, r.url+"/deepseek/v1/chat/completions", request, nil)
 	assert.Equal(t, http.StatusOK, status)
 
@@ -168,15 +161,8 @@ func TestOpenAIPlainResponse(t *testing.T) {
 }
 
 func TestAnthropicPlainResponse(t *testing.T) {
-	r := newRig(t, config.Limits{}, jsonReply(`{"role":"assistant","content":[
-		{"type":"thinking","thinking":"hmm"},
-		{"type":"text","text":"done"},
-		{"type":"tool_use","id":"t1","name":"bash","input":{"command":"ls"}}],
-		"usage":{"input_tokens":5,"cache_creation_input_tokens":2,"cache_read_input_tokens":3,"output_tokens":4}}`))
-	request := `{"system":[{"type":"text","text":"you are an agent"}],"messages":[
-		{"role":"user","content":[{"type":"text","text":"fix it"}]},
-		{"role":"assistant","content":[{"type":"tool_use","id":"t0","name":"bash","input":{}}]},
-		{"role":"user","content":[{"type":"tool_result","tool_use_id":"t0","content":[{"type":"text","text":"ok"},{"type":"text","text":"done"}]}]}]}`
+	r := newRig(t, config.Limits{}, jsonReply(testAnthropicPlainResponseJson))
+	request := testAnthropicPlainResponseJson2
 	post(t, r.url+"/deepseek/v1/messages", request, nil)
 	post(t, r.url+"/deepseek/v1/messages", request, nil)
 
@@ -335,3 +321,15 @@ func TestConcurrentRequests(t *testing.T) {
 	assert.Equal(t, Stats{Requests: 20, InputTokens: 20, OutputTokens: 20}, r.proxy.Stats())
 	assert.Len(t, r.kinds(transcript.KindUser), 1)
 }
+
+//go:embed testdata/test-open-ai-plain-response.json
+var testOpenAIPlainResponseJson string
+
+//go:embed testdata/test-open-ai-plain-response-2.json
+var testOpenAIPlainResponseJson2 string
+
+//go:embed testdata/test-anthropic-plain-response.json
+var testAnthropicPlainResponseJson string
+
+//go:embed testdata/test-anthropic-plain-response-2.json
+var testAnthropicPlainResponseJson2 string

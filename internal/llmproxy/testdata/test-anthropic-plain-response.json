@@ -1,0 +1,5 @@
+{"role":"assistant","content":[
+		{"type":"thinking","thinking":"hmm"},
+		{"type":"text","text":"done"},
+		{"type":"tool_use","id":"t1","name":"bash","input":{"command":"ls"}}],
+		"usage":{"input_tokens":5,"cache_creation_input_tokens":2,"cache_read_input_tokens":3,"output_tokens":4}}

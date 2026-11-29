@@ -1,0 +1,6 @@
+{"messages":[
+		{"role":"system","content":"be brief"},
+		{"role":"user","content":"hi"},
+		{"role":"assistant","content":"earlier answer"},
+		{"role":"tool","tool_call_id":"c0","content":"tool output"},
+		{"role":"user","content":[{"type":"text","text":"part one"},{"type":"image_url"}]}]}
