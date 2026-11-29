@@ -29,6 +29,12 @@ var slhToolCall string
 //go:embed testdata/slh-answer.sse
 var slhAnswer string
 
+//go:embed testdata/slh-models.json
+var slhModels string
+
+//go:embed testdata/slh-shim.sh
+var slhShim string
+
 // finishCommand finds the path of the task-done command in a prompt.
 var finishCommand = regexp.MustCompile(`[A-Za-z0-9/_.-]+/bin/task-done`)
 
@@ -111,7 +117,8 @@ func TestSLHProfileRunsATask(t *testing.T) {
 	var bodies []string
 	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			http.NotFound(w, r)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, slhModels)
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -132,12 +139,14 @@ func TestSLHProfileRunsATask(t *testing.T) {
 
 	self, err := os.Executable()
 	require.NoError(t, err)
+	shim := filepath.Join(t.TempDir(), "shim")
+	require.NoError(t, os.WriteFile(shim, []byte(slhShim), 0o755))
 	listen := freeAddr(t)
 	t.Setenv("DEEPSEEK_API_KEY", "sk-slh-test")
 	base := serveDocument(t, listen, exampleFor(t,
 		`<state dir="${env:HOME}/.local/state/agentic-task-queue"/>`, `<state dir="`+state+`"/>`,
 		`<api listen="127.0.0.1:7070"/>`, `<api listen="`+listen+`"/>`,
-		"\t<sandbox>\n", `<sandbox shim-binary="`+self+`"><docker-arg>--env=GO_TEST_UNIT=github.com/wow-look-at-my/agentic-task-queue/internal/cli</docker-arg>`,
+		"\t<sandbox>\n", `<sandbox shim-binary="`+shim+`"><docker-arg>--volume=`+self+`:/atq-test:ro</docker-arg>`,
 		`upstream="https://api.deepseek.com"`, `upstream="`+llm.URL+`"`,
 		`upstream="https://github.com/wow-look-at-my/api-cli.git"`, `upstream="`+upstream+`"`,
 		`image="atq-agent-slh:latest"`, `image="`+image+`"`,
