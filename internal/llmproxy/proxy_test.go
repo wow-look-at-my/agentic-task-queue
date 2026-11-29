@@ -150,7 +150,14 @@ func TestOpenAIPlainResponse(t *testing.T) {
 	assert.EqualValues(t, 11, last.Data["input_tokens"])
 
 	// The agent sends its history again, with one new message.
-	next := strings.TrimSuffix(strings.TrimSpace(request), `]}`) + `,{"role":"user","content":"and now?"}]}`
+	var history struct {
+		Messages []json.RawMessage `json:"messages"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(request), &history))
+	history.Messages = append(history.Messages, json.RawMessage(`{"role":"user","content":"and now?"}`))
+	nextBody, err := json.Marshal(history)
+	require.NoError(t, err)
+	next := string(nextBody)
 	r.mu.Lock()
 	r.evs = nil
 	r.mu.Unlock()
