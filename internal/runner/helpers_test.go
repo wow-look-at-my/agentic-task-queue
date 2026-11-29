@@ -46,6 +46,8 @@ type localBox struct {
 	cleanups int
 	// fail makes the next runs fail before the shim starts.
 	fail error
+	// workdir is removed after each run, because a real sandbox starts with a new file system.
+	workdir string
 }
 
 type lineWriter struct {
@@ -87,6 +89,7 @@ func (b *localBox) Run(ctx context.Context, _ sandbox.Container, serve func(io.R
 		return 0, err
 	}
 	defer os.RemoveAll(home)
+	defer os.RemoveAll(b.workdir)
 	upR, upW := io.Pipe()
 	downR, downW := io.Pipe()
 	served := make(chan struct{})
@@ -213,6 +216,7 @@ func newWorld(t *testing.T, run, cont string, change func(*config.Config)) *worl
 			Env: []config.Header{{Name: "ATQ_QUESTION", Value: fixture(t, "question.json")}},
 		}},
 	}
+	w.box.workdir = w.cfg.Agents[0].Workdir
 	if change != nil {
 		change(w.cfg)
 	}

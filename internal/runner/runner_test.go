@@ -178,7 +178,7 @@ func TestSandboxLimits(t *testing.T) {
 	// The second task probes what it can reach. It can read lib.
 	w.cfg.Agents[0].Run = agentScript(t, "escape.sh")
 	mainBefore := git(t, w.git.Path("app"), "rev-parse", "refs/heads/main")
-	libBefore := git(t, w.git.Path("lib"), "rev-parse", "refs/heads/main")
+	libBefore := git(t, w.cfg.Repos[1].Upstream, "rev-parse", "HEAD")
 	probe := w.add(queue.Task{Title: "Probe", ReadRepos: []string{"lib"}})
 	got := w.ended(probe.ID)
 	require.Equal(t, queue.StatusDone, got.Status, w.transcript(probe.ID))
