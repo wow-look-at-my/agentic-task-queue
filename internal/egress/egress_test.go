@@ -104,8 +104,8 @@ func (r *rig) client(t *testing.T) *http.Client {
 	}
 }
 
-// connect sends a CONNECT request by hand and returns the connection and the status line.
-func (r *rig) connect(t *testing.T, target string) (net.Conn, *bufio.Reader, string) {
+// connect sends a CONNECT request by hand. It returns the connection, the status and the body of the answer.
+func (r *rig) connect(t *testing.T, target string) (net.Conn, *bufio.Reader, int, string) {
 	t.Helper()
 	conn, err := net.Dial("tcp", strings.TrimPrefix(r.url, "http://"))
 	require.NoError(t, err)
@@ -113,9 +113,14 @@ func (r *rig) connect(t *testing.T, target string) (net.Conn, *bufio.Reader, str
 	_, err = fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target)
 	require.NoError(t, err)
 	reader := bufio.NewReader(conn)
-	status, err := reader.ReadString('\n')
+	resp, err := http.ReadResponse(reader, &http.Request{Method: http.MethodConnect})
 	require.NoError(t, err)
-	return conn, reader, strings.TrimSpace(status)
+	if resp.StatusCode == http.StatusOK {
+		return conn, reader, resp.StatusCode, ""
+	}
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return conn, reader, resp.StatusCode, string(body)
 }
 
 func echoServer(t *testing.T) net.Addr {
@@ -140,12 +145,10 @@ func echoServer(t *testing.T) net.Addr {
 
 func TestConnectAllowed(t *testing.T) {
 	r := newRig(t, echoServer(t), "example.test")
-	conn, reader, status := r.connect(t, "example.test:443")
-	require.Equal(t, "HTTP/1.1 200 Connection Established", status)
-	_, err := reader.ReadString('\n')
-	require.NoError(t, err)
+	conn, reader, status, _ := r.connect(t, "example.test:443")
+	require.Equal(t, http.StatusOK, status)
 
-	_, err = io.WriteString(conn, "ping through the tunnel\n")
+	_, err := io.WriteString(conn, "ping through the tunnel\n")
 	require.NoError(t, err)
 	line, err := reader.ReadString('\n')
 	require.NoError(t, err)
@@ -159,10 +162,9 @@ func TestConnectAllowed(t *testing.T) {
 func TestConnectRefused(t *testing.T) {
 	r := newRig(t, echoServer(t), "example.test")
 	for _, target := range []string{"other.test:443", "example.test:22", "127.0.0.1:443"} {
-		_, reader, status := r.connect(t, target)
-		assert.Equal(t, "HTTP/1.1 403 Forbidden", status, target)
-		rest, _ := io.ReadAll(reader)
-		assert.Contains(t, string(rest), "is not allowed by the task queue configuration")
+		_, _, status, body := r.connect(t, target)
+		assert.Equal(t, http.StatusForbidden, status, target)
+		assert.Contains(t, body, "is not allowed by the task queue configuration")
 	}
 	assert.Empty(t, r.dialed, "a refused target is never dialed")
 	assert.Equal(t, []string{"other.test:443 false", "example.test:22 false", "127.0.0.1:443 false"}, r.notes)
@@ -170,16 +172,15 @@ func TestConnectRefused(t *testing.T) {
 
 func TestConnectDialFailure(t *testing.T) {
 	r := newRig(t, nil, "example.test")
-	_, reader, status := r.connect(t, "example.test:443")
-	assert.Equal(t, "HTTP/1.1 502 Bad Gateway", status)
-	rest, _ := io.ReadAll(reader)
-	assert.Contains(t, string(rest), "cannot reach example.test:443: no route")
+	_, _, status, body := r.connect(t, "example.test:443")
+	assert.Equal(t, http.StatusBadGateway, status)
+	assert.Contains(t, body, "cannot reach example.test:443: no route")
 }
 
 func TestConnectDefaultPort(t *testing.T) {
 	r := newRig(t, echoServer(t), "example.test")
-	_, _, status := r.connect(t, "example.test")
-	assert.Equal(t, "HTTP/1.1 200 Connection Established", status)
+	_, _, status, _ := r.connect(t, "example.test")
+	assert.Equal(t, http.StatusOK, status)
 	assert.Equal(t, []string{"example.test:443"}, r.dialed)
 }
 
