@@ -69,6 +69,10 @@ func (s *Store) Handler(a Access) http.Handler {
 			http.Error(w, "only the smart git protocol is served", http.StatusForbidden)
 			return
 		}
+		if !a.ShowAll {
+			r = r.Clone(r.Context())
+			r.Header.Del("Git-Protocol")
+		}
 		backend := &cgi.Handler{
 			Path: s.git,
 			Args: []string{"http-backend"},
