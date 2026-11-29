@@ -145,9 +145,6 @@ func agentBody(n *node, a *Agent) error {
 	if err != nil {
 		return err
 	}
-	if run == nil || strings.TrimSpace(run.text) == "" {
-		return fmt.Errorf("%s: a non-empty <run> is required", n)
-	}
 	cont, err := n.one("continue")
 	if err != nil {
 		return err
@@ -162,6 +159,9 @@ func agentBody(n *node, a *Agent) error {
 		if err := plain(c, c.text); err != nil {
 			return err
 		}
+	}
+	if run == nil || strings.TrimSpace(run.text) == "" {
+		return fmt.Errorf("%s: a non-empty <run> is required", n)
 	}
 	a.Run = run.block()
 	if cont != nil {

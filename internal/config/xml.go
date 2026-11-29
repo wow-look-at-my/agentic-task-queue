@@ -191,10 +191,11 @@ func (n *node) block() string {
 		}
 	}
 	for i, line := range lines {
-		if len(line) >= indent && indent > 0 {
-			lines[i] = line[indent:]
-		} else if strings.TrimSpace(line) == "" {
+		switch {
+		case strings.TrimSpace(line) == "":
 			lines[i] = ""
+		case indent > 0:
+			lines[i] = line[indent:]
 		}
 	}
 	return strings.Join(lines, "\n")

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/wow-look-at-my/go-containers/set"
 )
 
 // ErrNotFound means that no task has the id.
@@ -27,7 +29,7 @@ type Store struct {
 	mu   sync.Mutex
 	path string
 	data fileData
-	subs map[chan struct{}]struct{}
+	subs set.Set[chan struct{}]
 }
 
 type fileData struct {
@@ -38,7 +40,7 @@ type fileData struct {
 
 // Open loads the store file. A missing file gives an empty store. A file that does not parse is an error.
 func Open(path string) (*Store, error) {
-	s := &Store{path: path, data: fileData{NextID: 1, NextSeq: 1}, subs: map[chan struct{}]struct{}{}}
+	s := &Store{path: path, data: fileData{NextID: 1, NextSeq: 1}, subs: set.New[chan struct{}]()}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("queue: %w", err)
 	}
@@ -89,7 +91,7 @@ func (s *Store) commit(next fileData) error {
 		return err
 	}
 	s.data = next
-	for ch := range s.subs {
+	for ch := range s.subs.All() {
 		select {
 		case ch <- struct{}{}:
 		default:
@@ -322,11 +324,11 @@ func (s *Store) FindExternal(source, externalID string) (Task, bool) {
 func (s *Store) Subscribe() (<-chan struct{}, func()) {
 	ch := make(chan struct{}, 1)
 	s.mu.Lock()
-	s.subs[ch] = struct{}{}
+	s.subs.Add(ch)
 	s.mu.Unlock()
 	return ch, func() {
 		s.mu.Lock()
-		delete(s.subs, ch)
+		s.subs.Remove(ch)
 		s.mu.Unlock()
 	}
 }

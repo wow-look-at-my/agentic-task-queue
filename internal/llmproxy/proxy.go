@@ -16,6 +16,7 @@ import (
 
 	"github.com/wow-look-at-my/agentic-task-queue/internal/config"
 	"github.com/wow-look-at-my/agentic-task-queue/internal/transcript"
+	"github.com/wow-look-at-my/go-containers/set"
 )
 
 const (
@@ -40,7 +41,7 @@ type Proxy struct {
 
 	mu        sync.Mutex
 	stats     Stats
-	seen      map[[32]byte]bool
+	seen      set.Set[[32]byte]
 	exhausted chan struct{}
 	spent     bool
 }
@@ -55,7 +56,7 @@ func New(providers []config.Provider, limits config.Limits, emit func(transcript
 		limits:    limits,
 		emit:      emit,
 		client:    client,
-		seen:      map[[32]byte]bool{},
+		seen:      set.New[[32]byte](),
 		exhausted: make(chan struct{}),
 	}
 }
@@ -103,15 +104,13 @@ func fail(w http.ResponseWriter, status int, kind, message string) {
 }
 
 // dropped lists the request headers the proxy never forwards. The credential headers of the agent are placeholders.
-var dropped = map[string]bool{
-	"Authorization": true, "X-Api-Key": true, "Api-Key": true, "Accept-Encoding": true, "Content-Length": true,
-}
+var dropped = set.Of("Authorization", "X-Api-Key", "Api-Key", "Accept-Encoding", "Content-Length")
 
 var hopByHop = []string{"Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade"}
 
-func copyHeaders(dst, src http.Header, skip map[string]bool) {
+func copyHeaders(dst, src http.Header, skip set.Set[string]) {
 	for name, values := range src {
-		if skip[name] {
+		if skip.Contains(name) {
 			continue
 		}
 		dst[name] = append([]string(nil), values...)
@@ -176,7 +175,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 
-	copyHeaders(w.Header(), resp.Header, map[string]bool{"Content-Length": true})
+	copyHeaders(w.Header(), resp.Header, set.Of("Content-Length"))
 	w.WriteHeader(resp.StatusCode)
 	dec := newDecoder(resp.Header.Get("Content-Type"))
 	relay(w, resp.Body, dec)
