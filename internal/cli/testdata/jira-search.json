@@ -1,0 +1,15 @@
+{
+	"issues": [
+		{
+			"id": "10001",
+			"key": "ABC-1",
+			"fields": {"summary": "Login page shows a blank error", "description": "The error text is missing.\n\nExpected: the reason."}
+		},
+		{
+			"id": "10002",
+			"key": "ABC-2",
+			"fields": {"summary": "No description", "description": null}
+		}
+	],
+	"isLast": true
+}

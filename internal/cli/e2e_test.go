@@ -178,6 +178,66 @@ func TestTaskRunsInARealContainer(t *testing.T) {
 	assert.Empty(t, strings.TrimSpace(string(left)), "no container of this daemon is left")
 	_, err = os.Stat(filepath.Join(state, "tasks", "1", "transcript.jsonl"))
 	require.NoError(t, err)
+
+	clientDrivesTheDaemon(t, base)
+}
+
+// clientDrivesTheDaemon installs the atq command and runs each of its commands against a live daemon that has one ended task.
+func clientDrivesTheDaemon(t *testing.T, base string) {
+	needAPICLI(t)
+	dir, bin := t.TempDir(), t.TempDir()
+	require.NoError(t, installCLI(dir, bin, false, io.Discard))
+	atq := func(args ...string) (string, error) {
+		cmd := exec.Command(filepath.Join(bin, "atq"), append([]string{"--quiet"}, args...)...)
+		cmd.Env = append(os.Environ(), "ATQ_URL="+base, "NO_PROXY=127.0.0.1,localhost")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	must := func(args ...string) string {
+		t.Helper()
+		out, err := atq(args...)
+		require.NoError(t, err, "atq %v: %s", args, out)
+		return out
+	}
+
+	listing := must("list")
+	assert.Contains(t, listing, "Fix the bug")
+	assert.Contains(t, listing, "done, 1 commits")
+	assert.Contains(t, must("status"), `"running": 0`)
+	assert.Contains(t, must("review", "1"), "fix the bug")
+	logs := must("logs", "1")
+	assert.Contains(t, logs, "assistant: add fix.txt")
+	assert.Contains(t, logs, "agent: NETWORK: none")
+	assert.Contains(t, must("follow", "1"), "the run ended: done")
+
+	assert.Contains(t, must("add", "Held from the client", "--hold", "--priority", "3", "--body", "Not for now."), `"status": "held"`)
+	must("edit", "2", "--title", "Renamed by the client", "--priority", "4")
+	shown := must("show", "2")
+	assert.Contains(t, shown, "Renamed by the client")
+	assert.Contains(t, shown, `"priority": 4`)
+	assert.Contains(t, shown, "Not for now.", "a flag that is absent leaves its field as it is")
+	must("top", "2")
+	must("bottom", "2")
+	assert.Contains(t, must("list", "--status", "held"), "Renamed by the client")
+	assert.NotContains(t, must("list", "--status", "queued"), "Renamed by the client")
+
+	assert.Contains(t, must("pause"), `"paused": true`)
+	assert.Contains(t, must("release", "2"), `"status": "queued"`)
+	assert.Contains(t, must("hold", "2"), `"status": "held"`)
+	assert.Contains(t, must("resume"), `"paused": false`)
+	assert.Contains(t, must("cancel", "2"), `"status": "cancelled"`)
+	assert.Contains(t, must("retry", "2"), `"status": "queued"`)
+	// The daemon can pick the task up between these commands, so the check is on the final state.
+	_, _ = atq("cancel", "2")
+	require.Eventually(t, func() bool {
+		out, err := atq("show", "2")
+		return err == nil && strings.Contains(out, `"status": "cancelled"`)
+	}, 3*time.Minute, 200*time.Millisecond)
+	assert.Contains(t, must("rm", "2", "--yes"), `"deleted": 2`)
+
+	out, err := atq("show", "99")
+	require.Error(t, err)
+	assert.Contains(t, out, "task not found")
 }
 
 func TestCheckConfig(t *testing.T) {

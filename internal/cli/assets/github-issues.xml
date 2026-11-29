@@ -1,0 +1,53 @@
+<?xml version="1.1" encoding="UTF-8"?>
+<!-- An api-cli config that makes GitHub issues a task list for agentic-task-queue. A <source> of the daemon runs the issues command, and an <on-finish> can run the report command. -->
+<config
+	name="atq-github"
+	schema="https://raw.githubusercontent.com/wow-look-at-my/api-cli-spec/master/api-cli.xsd">
+
+	<description>GitHub issues as tasks for agentic-task-queue. GITHUB_TOKEN or GH_TOKEN holds the token; a public repository needs none to read. GITHUB_API_URL names a GitHub Enterprise Server.</description>
+
+	<vars>
+		<var name="base"><value name="env.GITHUB_API_URL" default="https://api.github.com"/></var>
+		<var name="token"><value expr='{{ or .env.GITHUB_TOKEN .env.GH_TOKEN | default "" }}'/></var>
+	</vars>
+
+	<command name="issues" description="Print the open issues of a repository that carry a label, as task records. A pull request is not an issue and is left out.">
+		<arg name="repo" type="string" required="true" description="owner/name."/>
+		<flag name="label" type="string" default="agent" description="Only issues with this label become tasks."/>
+		<run>
+			<request method="GET">
+				<url><value name="var.base"/>/repos/<value name="arg.repo"/>/issues</url>
+				<query>
+					<param name="state">open</param>
+					<param name="labels"><value name="flag.label"/></param>
+					<param name="per_page">100</param>
+				</query>
+				<header name="Accept">application/vnd.github+json</header>
+				<header name="User-Agent">agentic-task-queue</header>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response jq='map(select(has("pull_request") | not) | {id: ("{{ .arg.repo }}#" + (.number | tostring)), title: .title, body: (.body // ""), url: .html_url})'/>
+			</request>
+		</run>
+	</command>
+
+	<command name="report" description="Post the result of an ended task as a comment on its issue. It reads the ATQ_ variables that an on-finish command gets, so it takes no arguments.">
+		<vars>
+			<!-- The id of a record is owner/name#number. -->
+			<var name="issue"><value expr='{{ $p := splitList "#" (.env.ATQ_EXTERNAL_ID | default "") }}{{ if eq (len $p) 2 }}/repos/{{ index $p 0 }}/issues/{{ index $p 1 }}{{ end }}'/></var>
+		</vars>
+		<preconditions>
+			<precondition>{{ if not .var.issue }}ATQ_EXTERNAL_ID must be owner/name#number; this command runs as an on-finish command of a GitHub source{{ end }}</precondition>
+		</preconditions>
+		<run>
+			<request method="POST">
+				<url><value name="var.base"/><value name="var.issue"/>/comments</url>
+				<header name="Accept">application/vnd.github+json</header>
+				<header name="User-Agent">agentic-task-queue</header>
+				<header name="Content-Type">application/json</header>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<body>{{ dict "body" (printf "agentic-task-queue ran this as task %s. Outcome: %s.\n\nBranch `%s` holds %s commits.\n\n%s" .env.ATQ_TASK_ID .env.ATQ_OUTCOME .env.ATQ_BRANCH .env.ATQ_COMMITS (.env.ATQ_SUMMARY | default "")) | toJson }}</body>
+				<response jq="{id: .id, url: .html_url}"/>
+			</request>
+		</run>
+	</command>
+</config>
