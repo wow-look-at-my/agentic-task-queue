@@ -70,6 +70,7 @@ func (s *Store) Handler(a Access) http.Handler {
 			return
 		}
 		if !a.ShowAll {
+			// With this header git serves a hidden commit to a client that asks for it by id.
 			r = r.Clone(r.Context())
 			r.Header.Del("Git-Protocol")
 		}
