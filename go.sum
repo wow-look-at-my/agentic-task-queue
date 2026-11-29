@@ -11,4 +11,8 @@ github.com/stretchr/testify v1.12.1/go.mod git:959dbdacf1533e155162811ea90c90117
 go.yaml.in/yaml/v3 v3.0.4/go.mod git:c3552c15f996075a7634df5159d9161c67bf3d76
 go.yaml.in/yaml/v3 v3.0.5 git:e16c7af9361b241fa02d91582fb59ce4954d8afc
 go.yaml.in/yaml/v3 v3.0.5/go.mod git:e16c7af9361b241fa02d91582fb59ce4954d8afc
+golang.org/x/net v0.63.0 git:e573c118f8a9bddf68306f814cd38dbe11bf7b10
+golang.org/x/net v0.63.0/go.mod git:e573c118f8a9bddf68306f814cd38dbe11bf7b10
+golang.org/x/text v0.44.0 git:6070ac32abcdd1670599eeb3ee4d513c8184a513
+golang.org/x/text v0.44.0/go.mod git:6070ac32abcdd1670599eeb3ee4d513c8184a513
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod git:20d25e2804050c1cd24a7eea1e7a6447dd0e74ec
