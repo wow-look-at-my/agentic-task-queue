@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"github.com/wow-look-at-my/go-containers/set"
 	"net"
 	"net/url"
 	"path"
@@ -21,16 +22,16 @@ var (
 
 // uniqueNames checks the name attribute of each element of one kind.
 func uniqueNames(kind string, root *node) error {
-	seen := map[string]bool{}
+	seen := set.New[string]()
 	for _, n := range root.all(kind) {
 		name := n.value("name", "")
 		if !nameRule.MatchString(name) {
 			return fmt.Errorf("<%s>: name=%q must start with a letter or a digit, and hold only letters, digits, dots, dashes and underscores", kind, name)
 		}
-		if seen[name] {
+		if seen.Contains(name) {
 			return fmt.Errorf("%s: the name appears more than once", n)
 		}
-		seen[name] = true
+		seen.Add(name)
 	}
 	return nil
 }
