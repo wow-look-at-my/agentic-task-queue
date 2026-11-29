@@ -12,7 +12,6 @@ RUN apt-get update \
 RUN --mount=type=secret,id=buildhost_token,env=BUILDHOST_TOKEN,required=true \
 	curl -fsSL -H "Authorization: Bearer $BUILDHOST_TOKEN" -o /tmp/install.sh https://apt.pazer.build/simple-llm-harness/slh/install.sh \
 	&& sh /tmp/install.sh \
-	&& apt-get update \
 	&& apt-get install -y --no-install-recommends simple-llm-harness-slh \
 	&& rm -f /tmp/install.sh /etc/apt/auth.conf.d/buildhost-private.conf /etc/apt/sources.list.d/buildhost-private.list \
 	&& rm -rf /var/lib/apt/lists/*

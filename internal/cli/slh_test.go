@@ -126,7 +126,7 @@ func TestSLHProfileRunsATask(t *testing.T) {
 	base := serveDocument(t, listen, exampleFor(t,
 		`<state dir="${env:HOME}/.local/state/agentic-task-queue"/>`, `<state dir="`+state+`"/>`,
 		`<api listen="127.0.0.1:7070"/>`, `<api listen="`+listen+`"/>`,
-		`<sandbox>`, `<sandbox shim-binary="`+self+`"><docker-arg>--env=GO_TEST_UNIT=github.com/wow-look-at-my/agentic-task-queue/internal/cli</docker-arg>`,
+		"\t<sandbox>\n", `<sandbox shim-binary="`+self+`"><docker-arg>--env=GO_TEST_UNIT=github.com/wow-look-at-my/agentic-task-queue/internal/cli</docker-arg>`,
 		`upstream="https://api.deepseek.com"`, `upstream="`+llm.URL+`"`,
 		`upstream="https://github.com/wow-look-at-my/api-cli.git"`, `upstream="`+upstream+`"`,
 		`image="atq-agent-slh:latest"`, `image="`+image+`"`,
