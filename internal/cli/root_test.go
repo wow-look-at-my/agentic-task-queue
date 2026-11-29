@@ -8,5 +8,5 @@ import (
 
 func TestRootHelp(t *testing.T) {
 	rootCmd.SetArgs([]string{"--help"})
-	require.NoError(t, Execute())
+	require.NoError(t, Execute("test"))
 }
