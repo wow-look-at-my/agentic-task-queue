@@ -226,13 +226,11 @@ func clientDrivesTheDaemon(t *testing.T, base string) {
 	assert.Contains(t, must("hold", "2"), `"status": "held"`)
 	assert.Contains(t, must("resume"), `"paused": false`)
 	assert.Contains(t, must("cancel", "2"), `"status": "cancelled"`)
-	assert.Contains(t, must("retry", "2"), `"status": "queued"`)
-	// The daemon can pick the task up between these commands, so the check is on the final state.
-	_, _ = atq("cancel", "2")
-	require.Eventually(t, func() bool {
-		out, err := atq("show", "2")
-		return err == nil && strings.Contains(out, `"status": "cancelled"`)
-	}, 3*time.Minute, 200*time.Millisecond)
+	// The daemon is paused for the retry, so the task stays in the queue while the test looks at it.
+	must("pause")
+	assert.Contains(t, must("retry", "2", "--reset"), `"status": "queued"`)
+	assert.Contains(t, must("cancel", "2"), `"status": "cancelled"`)
+	must("resume")
 	assert.Contains(t, must("rm", "2", "--yes"), `"deleted": 2`)
 
 	out, err := atq("show", "99")
