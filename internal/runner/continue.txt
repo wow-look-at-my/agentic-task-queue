@@ -1,0 +1,8 @@
+You stopped, but you ran neither task-done nor task-giveup. The task is not finished until you run one of them.
+
+Continue the work on task {{.ID}}: {{.Title}}
+
+The repository is at `{{.Workdir}}/{{.Repo}}`, on the branch `{{.Branch}}`. Look at `git status` and `git log` to see what is already done.
+
+- When the task is complete: commit, run `git push`, then run: task-done "what you changed and how you checked it"
+- If you cannot complete the task: push the partial work that is useful, then run: task-giveup "why you cannot complete it, and what you tried"
