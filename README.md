@@ -65,6 +65,8 @@ atq follow 1
 atq review 1
 ```
 
+`atq tui` opens the queue as a terminal browser. Its first screen is the board, which draws again every few seconds. Enter on a task opens it, and `a` lists what you can do with it.
+
 The same queue is on a web page at `http://127.0.0.1:7070`. `atq review` prints the `git fetch` command that gets the branch of a task.
 
 ## Watch another list
