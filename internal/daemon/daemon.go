@@ -92,17 +92,22 @@ func Run(ctx context.Context, o Options) error {
 	return nil
 }
 
-// shimBinary returns the program the daemon copies into each sandbox.
+// shimBinary returns the program the daemon copies into each sandbox. The path names the file itself, because docker cp copies a symlink as a link.
 func shimBinary(cfg *config.Config) (string, error) {
 	if cfg.Sandbox.ShimBinary != "" {
-		if _, err := os.Stat(cfg.Sandbox.ShimBinary); err != nil {
+		resolved, err := filepath.EvalSymlinks(cfg.Sandbox.ShimBinary)
+		if err != nil {
 			return "", fmt.Errorf("<sandbox shim-binary>: %w", err)
 		}
-		return cfg.Sandbox.ShimBinary, nil
+		return resolved, nil
 	}
 	self, err := os.Executable()
 	if err != nil {
 		return "", fmt.Errorf("cannot find the daemon binary to copy into sandboxes; set <sandbox shim-binary>: %w", err)
 	}
-	return self, nil
+	resolved, err := filepath.EvalSymlinks(self)
+	if err != nil {
+		return "", fmt.Errorf("cannot find the daemon binary to copy into sandboxes; set <sandbox shim-binary>: %w", err)
+	}
+	return resolved, nil
 }
