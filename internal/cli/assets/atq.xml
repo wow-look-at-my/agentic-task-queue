@@ -21,11 +21,56 @@
 		</request>
 	</run>
 
+	<!-- The browser opens on this screen. It runs again on its interval, so a run that starts or ends shows without a key. -->
+	<command name="board" description="The tasks, drawn again every two seconds: the running one, then the queue in run order, then ended tasks." watch="2s">
+		<fields>
+			<field name="id">id</field>
+			<field name="status">status</field>
+			<field name="prio">priority</field>
+			<field name="repo">repo</field>
+			<field name="title" truncate="60">title</field>
+			<field name="result" expr="{{ if .result }}{{ .result.outcome }}, {{ .result.commits }} commits{{ if .result.salvaged }}, salvaged{{ end }}{{ else if .note }}waiting: {{ .note }}{{ end }}"/>
+			<field name="tokens" priority="-1" expr="{{ with .result }}{{ .input_tokens }} in, {{ .output_tokens }} out{{ end }}"/>
+		</fields>
+		<tui label="Board (live)" autorun="true" title="title">
+			<link to="show" label="Open"/>
+			<link to="follow" label="Follow the transcript"/>
+			<link to="logs" label="Read the transcript"/>
+			<link to="review" label="Review the branch"/>
+		</tui>
+		<entry><path>/api/tasks</path></entry>
+	</command>
+
 	<command name="status" description="Show what the daemon does now: the running task, a pause, the reason the queue is blocked, and each polled list.">
+		<tui label="Daemon status" autorun="true"/>
 		<entry><path>/api/status</path></entry>
 	</command>
 
+	<!-- The two lists below feed the suggestions of the add and edit forms, and the completion of the shell. -->
+	<command name="repos" description="List the repositories a task can use.">
+		<tui hidden="true"/>
+		<run>
+			<request method="GET">
+				<url><value name="var.base"/>/api/status</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response jq="[.repos[] | {name: .}]"/>
+			</request>
+		</run>
+	</command>
+
+	<command name="agents" description="List the agents a task can use.">
+		<tui hidden="true"/>
+		<run>
+			<request method="GET">
+				<url><value name="var.base"/>/api/status</url>
+				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
+				<response jq="[.agents[] | {name: .}]"/>
+			</request>
+		</run>
+	</command>
+
 	<command name="pause" description="Let the current task finish, and start no new one.">
+		<tui label="Pause the daemon"/>
 		<run>
 			<request method="POST">
 				<url><value name="var.base"/>/api/pause</url>
@@ -36,6 +81,7 @@
 	</command>
 
 	<command name="resume" description="Let the daemon start tasks again.">
+		<tui label="Resume the daemon"/>
 		<run>
 			<request method="POST">
 				<url><value name="var.base"/>/api/resume</url>
@@ -57,6 +103,12 @@
 			<field name="branch" show_in="json">branch</field>
 			<field name="result" show_in="json">result</field>
 		</fields>
+		<tui label="Tasks" autorun="true" title="title">
+			<link to="show" label="Open"/>
+			<link to="follow" label="Follow the transcript"/>
+			<link to="logs" label="Read the transcript"/>
+			<link to="review" label="Review the branch"/>
+		</tui>
 		<entry>
 			<path>/api/tasks</path>
 			<query><param name="status"><value name="flag.status"/></param></query>
@@ -64,15 +116,21 @@
 	</command>
 
 	<command name="show" description="Show one task with its result.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
+		<tui label="Task" autorun="true" title="title">
+			<link to="follow" label="Follow the transcript"/>
+			<link to="logs" label="Read the transcript"/>
+			<link to="review" label="Review the branch"/>
+		</tui>
 		<entry><path>/api/tasks/<value name="arg.id"/></path></entry>
 	</command>
 
 	<command name="add" description="Put a new task at the end of the queue. The agent gets the title and the body, and nothing else.">
+		<tui label="Add a task"/>
 		<arg name="title" type="string" required="true" description="One line that names the task."/>
 		<flag name="body" short="b" type="string" default="" description="What the agent must do, with everything it needs to know."/>
-		<flag name="repo" short="r" type="string" default="" description="The configured repository that gets the task branch. Not needed when the daemon has one repository."/>
-		<flag name="agent" type="string" default="" description="A configured agent. The default agent when empty."/>
+		<flag name="repo" short="r" type="string" default="" description="The configured repository that gets the task branch. Not needed when the daemon has one repository." suggest="repos" suggest-field="name"/>
+		<flag name="agent" type="string" default="" description="A configured agent. The default agent when empty." suggest="agents" suggest-field="name"/>
 		<flag name="base" type="string" default="" description="The branch to start from. The base of the repository when empty."/>
 		<flag name="read" type="string-slice" description="One more repository the agent can read. Repeat the flag for more."/>
 		<flag name="priority" short="p" type="int" default="0" description="A higher number runs sooner."/>
@@ -89,11 +147,12 @@
 	</command>
 
 	<command name="edit" description="Change a task that waits in the queue. A flag that is absent leaves its field as it is.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<tui label="Edit a task"/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<flag name="title" type="string" default=""/>
 		<flag name="body" short="b" type="string" default=""/>
-		<flag name="repo" short="r" type="string" default=""/>
-		<flag name="agent" type="string" default=""/>
+		<flag name="repo" short="r" type="string" default="" suggest="repos" suggest-field="name"/>
+		<flag name="agent" type="string" default="" suggest="agents" suggest-field="name"/>
 		<flag name="base" type="string" default=""/>
 		<flag name="priority" short="p" type="string" default="" description="A higher number runs sooner."/>
 		<run>
@@ -108,7 +167,8 @@
 	</command>
 
 	<command name="hold" description="Keep a queued task in the queue, and do not run it.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<tui label="Hold a task"/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<run>
 			<request method="PATCH">
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/></url>
@@ -121,7 +181,8 @@
 	</command>
 
 	<command name="release" description="Let a held task run.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<tui label="Release a held task"/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<run>
 			<request method="PATCH">
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/></url>
@@ -134,7 +195,8 @@
 	</command>
 
 	<command name="top" description="Make a waiting task the next one to run.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<tui label="Run a task next"/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<run>
 			<request method="POST">
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/top</url>
@@ -145,7 +207,8 @@
 	</command>
 
 	<command name="bottom" description="Make a waiting task the last one to run.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<tui label="Run a task last"/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<run>
 			<request method="POST">
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/bottom</url>
@@ -156,7 +219,8 @@
 	</command>
 
 	<command name="cancel" description="Stop a running task, or take a waiting task out of the queue. A stopped run still saves its work to the task branch.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<tui label="Cancel a task"/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<run>
 			<request method="POST">
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/cancel</url>
@@ -167,7 +231,8 @@
 	</command>
 
 	<command name="retry" description="Put an ended task back into the queue. The next run continues on the same branch.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<tui label="Retry a task"/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<flag name="reset" type="bool" description="Move the task branch back to its base first, so the next run starts with no earlier work."/>
 		<run>
 			<request method="POST">
@@ -181,7 +246,8 @@
 	</command>
 
 	<command name="rm" description="Delete a task that does not run. Its branch and its transcript stay on disk." confirm="Delete task {{ .arg.id }}?">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<tui label="Delete a task"/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<run>
 			<request method="DELETE">
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/></url>
@@ -192,7 +258,7 @@
 	</command>
 
 	<command name="review" description="Show the commits of a task and the commands that fetch its branch.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<fields>
 			<field name="repo">repo</field>
 			<field name="branch">branch</field>
@@ -201,11 +267,13 @@
 			<field name="fetch">fetch</field>
 			<field name="store">store</field>
 		</fields>
+		<tui label="Review" autorun="true"/>
 		<entry><path>/api/tasks/<value name="arg.id"/>/review</path></entry>
 	</command>
 
 	<command name="logs" description="Print the transcript of a task: the conversation with the model, the output of the agent, and the notes of the daemon.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
+		<tui label="Transcript" autorun="true"/>
 		<run decode="text">
 			<request>
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/transcript?format=text</url>
@@ -215,8 +283,9 @@
 	</command>
 
 	<command name="follow" description="Print the transcript of a task and keep printing as the run goes on. It ends when the run ends.">
-		<arg name="id" type="int" required="true" description="Task id."/>
+		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<stream mode="lines"/>
+		<tui label="Transcript (live)" autorun="true"/>
 		<run>
 			<request>
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/>/transcript?format=text&amp;follow=1</url>
