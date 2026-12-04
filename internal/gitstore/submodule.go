@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/wow-look-at-my/agentic-task-queue/internal/config"
+	"github.com/wow-look-at-my/go-containers/set"
 )
 
 // Root is a checkout whose submodules a sandbox needs.
@@ -41,16 +42,16 @@ func (s *Store) Submodules(ctx context.Context, repos []config.Repo, roots []Roo
 	for _, root := range roots {
 		queue = append(queue, item{root.Repo.Name, root.Repo.Upstream, "refs/heads/" + root.Rev})
 	}
-	seen := map[string]bool{}
-	synced := map[string]bool{}
+	seen := set.New[string]()
+	synced := set.New[string]()
 	var out []Submodule
 	for len(queue) > 0 {
 		it := queue[0]
 		queue = queue[1:]
-		if seen[it.name+" "+it.rev] {
+		if seen.Contains(it.name + " " + it.rev) {
 			continue
 		}
-		seen[it.name+" "+it.rev] = true
+		seen.Add(it.name + " " + it.rev)
 		modules, err := s.gitmodules(ctx, it.name, it.rev)
 		if err != nil {
 			return nil, err
@@ -63,11 +64,11 @@ func (s *Store) Submodules(ctx context.Context, repos []config.Repo, roots []Roo
 			name, ok := known[urlKey(url)]
 			if !ok {
 				name = mirrorName(url)
-				if !synced[name] {
+				if !synced.Contains(name) {
 					if err := s.Sync(ctx, config.Repo{Name: name, Upstream: url}); err != nil {
 						return nil, fmt.Errorf("repository %s: submodule %s: %w", it.name, m.name, err)
 					}
-					synced[name] = true
+					synced.Add(name)
 				}
 			}
 			if !containsURL(out, url) {

@@ -201,9 +201,7 @@ func (r *Runner) execute(ctx context.Context, task queue.Task, agent config.Agen
 	workspace := task.Workspace()
 	read := slices.Clone(workspace)
 	for _, sub := range subs {
-		if !slices.Contains(read, sub.Repo) {
-			read = append(read, sub.Repo)
-		}
+		read = append(read, sub.Repo)
 	}
 	gw := &gateway.Gateway{
 		Spec: r.spec(task, agent, repos, subs, base, branch),
