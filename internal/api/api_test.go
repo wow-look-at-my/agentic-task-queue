@@ -91,10 +91,12 @@ func newRig(t *testing.T, token string) *rig {
 
 	cfg := &config.Config{
 		API:    config.API{Listen: "127.0.0.1:7070", Token: token},
-		Repos:  []config.Repo{{Name: "app", Upstream: upstream}, {Name: "lib"}},
+		Repos:  []config.Repo{{Name: "app", Upstream: upstream}, {Name: "lib", Upstream: upstream}},
 		Agents: []config.Agent{{Name: "slh", Default: true}, {Name: "other"}},
 	}
-	require.NoError(t, repos.Sync(context.Background(), cfg.Repos[0]))
+	for _, repo := range cfg.Repos {
+		require.NoError(t, repos.Sync(context.Background(), repo))
+	}
 	loop := &fakeLoop{}
 	poller := &source.Poller{Source: config.Source{Name: "jira", Interval: time.Minute}, Cfg: cfg, Store: store}
 	server := &Server{Cfg: cfg, Store: store, Loop: loop, Logs: transcript.NewRegistry(filepath.Join(state, "tasks")), Git: repos, Sources: []*source.Poller{poller}}
@@ -145,12 +147,12 @@ func (r *rig) setStatus(id int, status queue.Status) {
 
 func TestAddListGet(t *testing.T) {
 	r := newRig(t, "")
-	first := r.add(`{"title":" Fix it ","repo":"app","body":"details","priority":3,"read_repos":["lib"],"agent":"other","base":"main"}`)
+	first := r.add(`{"title":" Fix it ","repo":"app","body":"details","priority":3,"repos":["lib"],"agent":"other","base":"main"}`)
 	assert.Equal(t, "Fix it", first.Title)
 	assert.Equal(t, queue.StatusQueued, first.Status)
-	assert.Equal(t, []string{"lib"}, first.ReadRepos)
-	cleaned := r.add(`{"title":"Both","repo":"app","read_repos":[" lib ","app","","lib"]}`)
-	assert.Equal(t, []string{"lib"}, cleaned.ReadRepos, "a blank, a repeat and the task repository are dropped")
+	assert.Equal(t, []string{"lib"}, first.Repos)
+	cleaned := r.add(`{"title":"Both","repo":"app","repos":[" lib ","app","","lib"]}`)
+	assert.Equal(t, []string{"lib"}, cleaned.Repos, "a blank, a repeat and the task repository are dropped")
 	held := r.add(`{"title":"Later","repo":"lib","hold":true}`)
 	assert.Equal(t, queue.StatusHeld, held.Status)
 
@@ -170,7 +172,7 @@ func TestAddListGet(t *testing.T) {
 	assert.Contains(t, r.refused(http.MethodPost, "/api/tasks", `{"title":"x"}`, http.StatusBadRequest), `the repository "" is not in the configuration`)
 	assert.Contains(t, r.refused(http.MethodPost, "/api/tasks", `{"repo":"app"}`, http.StatusBadRequest), "needs a title")
 	assert.Contains(t, r.refused(http.MethodPost, "/api/tasks", `{"title":"x","repo":"app","agent":"nope"}`, http.StatusBadRequest), `the agent "nope"`)
-	assert.Contains(t, r.refused(http.MethodPost, "/api/tasks", `{"title":"x","repo":"app","read_repos":["nope"]}`, http.StatusBadRequest), `the repository "nope"`)
+	assert.Contains(t, r.refused(http.MethodPost, "/api/tasks", `{"title":"x","repo":"app","repos":["nope"]}`, http.StatusBadRequest), `the repository "nope"`)
 	assert.Contains(t, r.refused(http.MethodPost, "/api/tasks", `{"title":"x","repo":"app","titel":"y"}`, http.StatusBadRequest), "unknown field")
 	assert.Contains(t, r.refused(http.MethodPost, "/api/tasks", `{not json`, http.StatusBadRequest), "not the expected JSON")
 }
@@ -195,11 +197,11 @@ func TestEditMoveDelete(t *testing.T) {
 	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"hold":false}`, &edited))
 	assert.Equal(t, queue.StatusQueued, edited.Status)
 	assert.Equal(t, "a2", edited.Title, "a field that is absent stays as it is")
-	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"read_repos":["lib"]}`, &edited))
-	assert.Equal(t, []string{"lib"}, edited.ReadRepos)
+	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"repos":["lib"]}`, &edited))
+	assert.Equal(t, []string{"lib"}, edited.Repos)
 	var narrowed queue.Task
 	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"repo":"lib"}`, &narrowed))
-	assert.Empty(t, narrowed.ReadRepos, "the task repository leaves the extra repositories")
+	assert.Empty(t, narrowed.Repos, "the task repository leaves the extra repositories")
 	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"repo":"app"}`, &edited))
 	assert.Contains(t, r.refused(http.MethodPatch, "/api/tasks/1", `{"repo":"nope"}`, http.StatusBadRequest), `the repository "nope"`)
 	assert.Contains(t, r.refused(http.MethodPatch, "/api/tasks/99", `{}`, http.StatusNotFound), "task not found")
@@ -256,14 +258,14 @@ func TestCancelAndRetry(t *testing.T) {
 	r.refused(http.MethodPost, "/api/tasks/1/retry", `{"fresh":true}`, http.StatusBadRequest)
 }
 
-// withBranch gives a task a branch that has one commit over main.
-func (r *rig) withBranch(id int, branch string) string {
+// withBranch gives a task a branch in one repository that has one commit over main.
+func (r *rig) withBranch(id int, repo, branch string) string {
 	r.t.Helper()
 	ctx := context.Background()
-	_, err := r.server.Git.EnsureBranch(ctx, "app", branch, "main", false)
+	_, err := r.server.Git.EnsureBranch(ctx, repo, branch, "main", false)
 	require.NoError(r.t, err)
 	work := r.t.TempDir()
-	git(r.t, work, "clone", "--quiet", "--branch", branch, r.server.Git.Path("app"), ".")
+	git(r.t, work, "clone", "--quiet", "--branch", branch, r.server.Git.Path(repo), ".")
 	require.NoError(r.t, os.WriteFile(filepath.Join(work, "fix.txt"), []byte("fixed\n"), 0o644))
 	git(r.t, work, "add", "-A")
 	git(r.t, work, "commit", "--quiet", "-m", "fix the bug")
@@ -275,19 +277,29 @@ func (r *rig) withBranch(id int, branch string) string {
 
 func TestReviewRetryFromBaseAndGit(t *testing.T) {
 	r := newRig(t, "")
-	task := r.add(`{"title":"Fix the bug","repo":"app"}`)
+	task := r.add(`{"title":"Fix the bug","repo":"app","repos":["lib"]}`)
 	assert.Contains(t, r.refused(http.MethodGet, "/api/tasks/1/review", "", http.StatusConflict), "has no branch yet")
 	r.refused(http.MethodGet, "/api/tasks/99/review", "", http.StatusNotFound)
 	r.refused(http.MethodGet, "/api/tasks/x/review", "", http.StatusBadRequest)
 
-	head := r.withBranch(task.ID, "atq/1-fix-the-bug")
-	var review reviewView
-	require.Equal(t, http.StatusOK, r.call(http.MethodGet, "/api/tasks/1/review", "", &review))
+	head := r.withBranch(task.ID, "app", "atq/1-fix-the-bug")
+	var reviews []reviewView
+	require.Equal(t, http.StatusOK, r.call(http.MethodGet, "/api/tasks/1/review", "", &reviews))
+	require.Len(t, reviews, 1, "lib has no task branch yet, so it has nothing to review")
+	review := reviews[0]
+	assert.Equal(t, "app", review.Repo)
 	assert.Equal(t, "main", review.Base)
 	assert.Contains(t, review.Changes, "fix the bug")
 	assert.Contains(t, review.Changes, "1 file changed")
 	assert.Equal(t, r.server.Git.Path("app"), review.Store)
 	assert.Equal(t, "git fetch "+r.url+"/git/app.git atq/1-fix-the-bug", review.Fetch)
+
+	r.withBranch(task.ID, "lib", "atq/1-fix-the-bug")
+	require.Equal(t, http.StatusOK, r.call(http.MethodGet, "/api/tasks/1/review", "", &reviews))
+	require.Len(t, reviews, 2)
+	assert.Equal(t, "lib", reviews[1].Repo)
+	assert.Contains(t, reviews[1].Changes, "fix the bug")
+	assert.Equal(t, "git fetch "+r.url+"/git/lib.git atq/1-fix-the-bug", reviews[1].Fetch)
 
 	// The person who reviews fetches the branch of the task over HTTP.
 	refs := git(t, "", "ls-remote", r.url+"/git/app.git")
@@ -302,6 +314,9 @@ func TestReviewRetryFromBaseAndGit(t *testing.T) {
 	main, _, err := r.server.Git.Head(context.Background(), "app", "main")
 	require.NoError(t, err)
 	assert.Equal(t, main, reset, "a retry from the base moves the branch back")
+	libReset, _, err := r.server.Git.Head(context.Background(), "lib", "atq/1-fix-the-bug")
+	require.NoError(t, err)
+	assert.Equal(t, main, libReset, "the retry moves the branch back in each repository")
 
 	// A task whose repository left the configuration cannot name its base.
 	orphan := r.add(`{"title":"Orphan","repo":"lib"}`)

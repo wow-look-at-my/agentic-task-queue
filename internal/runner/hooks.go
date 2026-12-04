@@ -56,6 +56,7 @@ func hookEnv(task queue.Task, storePath, transcriptPath string) []string {
 		"ATQ_SUMMARY=" + result.Summary,
 		"ATQ_DETAIL=" + result.Detail,
 		"ATQ_REPO=" + task.Repo,
+		"ATQ_REPOS=" + strings.Join(task.Workspace(), " "),
 		"ATQ_BRANCH=" + task.Branch,
 		"ATQ_HEAD=" + result.Head,
 		"ATQ_COMMITS=" + strconv.Itoa(result.Commits),

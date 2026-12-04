@@ -138,7 +138,7 @@ function fillWorkspace(names) {
 	if (boxes.map((box) => box.value).join("\n") === names.join("\n")) {
 		return;
 	}
-	const checked = readRepos();
+	const checked = extraRepos();
 	workspace.replaceChildren(workspace.querySelector("legend"), ...names.map((name) => {
 		const label = element("label");
 		const box = element("input", "", { type: "checkbox", value: name });
@@ -150,7 +150,7 @@ function fillWorkspace(names) {
 	showWorkspace();
 }
 
-function readRepos() {
+function extraRepos() {
 	return [...workspace.querySelectorAll("input:checked")].map((box) => box.value).filter((name) => name !== form.elements.repo.value);
 }
 
@@ -161,14 +161,14 @@ function showWorkspace() {
 	}
 }
 
-function setReadRepos(names) {
+function setExtraRepos(names) {
 	for (const box of workspace.querySelectorAll("input")) {
 		box.checked = names.includes(box.value);
 	}
 }
 
 function repoText(task) {
-	return [task.repo, ...(task.read_repos ?? [])].join(" + ");
+	return [task.repo, ...(task.repos ?? [])].join(" + ");
 }
 
 form.elements.repo.addEventListener("change", showWorkspace);
@@ -213,7 +213,7 @@ function startEdit(task) {
 	form.elements.title.value = task.title;
 	form.elements.body.value = task.body ?? "";
 	form.elements.repo.value = task.repo;
-	setReadRepos(task.read_repos ?? []);
+	setExtraRepos(task.repos ?? []);
 	showWorkspace();
 	form.elements.agent.value = task.agent || form.elements.agent.value;
 	form.elements.base.value = task.base ?? "";
@@ -238,7 +238,7 @@ form.addEventListener("submit", async (event) => {
 		title: fields.title.value,
 		body: fields.body.value,
 		repo: fields.repo.value,
-		read_repos: readRepos(),
+		repos: extraRepos(),
 		agent: fields.agent.value,
 		base: fields.base.value,
 		priority: Number(fields.priority.value),
@@ -263,7 +263,7 @@ function renderDetail() {
 	const facts = {
 		Status: task.status,
 		Repo: task.repo,
-		"Read only": task.read_repos?.join(", "),
+		"Also": task.repos?.join(", "),
 		Branch: task.branch,
 		Attempts: task.attempts,
 		Source: task.source && `${task.source} ${task.external_id}`,
@@ -287,9 +287,9 @@ async function showReview(id) {
 	const box = $("#review");
 	box.textContent = "";
 	try {
-		const review = await api("GET", `/api/tasks/${id}/review`);
+		const reviews = await api("GET", `/api/tasks/${id}/review`);
 		if (id === selected) {
-			box.textContent = `${review.changes}\n\nReview it:\n  ${review.fetch}\n  git -C ${review.store} log ${review.base}..${review.branch}`;
+			box.textContent = reviews.map((review) => `# ${review.repo}\n${review.changes}\n\nReview it:\n  ${review.fetch}\n  git -C ${review.store} log ${review.base}..${review.branch}`).join("\n\n");
 		}
 	} catch {
 		// A task that has not run has no branch, and then there is nothing to show.

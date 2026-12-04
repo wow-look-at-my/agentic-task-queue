@@ -19,8 +19,8 @@ import (
 type Access struct {
 	// Read lists the repositories the caller can fetch.
 	Read []string
-	// PushRepo and PushBranch name the branch that accepts a push. Empty means no push at all.
-	PushRepo   string
+	// PushBranch accepts a push in each repository of PushRepos. Empty means no push at all.
+	PushRepos  []string
 	PushBranch string
 	// Visible lists the task branches the caller sees, besides PushBranch. Every other task branch is hidden.
 	Visible []string
@@ -46,7 +46,7 @@ func (s *Store) Handler(a Access) http.Handler {
 			return
 		}
 		name, rest := m[1], m[2]
-		canPush := a.PushRepo == name && a.PushBranch != ""
+		canPush := slices.Contains(a.PushRepos, name) && a.PushBranch != ""
 		if (!slices.Contains(a.Read, name) && !canPush) || !s.Exists(name) {
 			http.Error(w, "no such repository", http.StatusNotFound)
 			return

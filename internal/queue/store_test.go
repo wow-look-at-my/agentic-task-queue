@@ -35,6 +35,18 @@ func ids(tasks []Task) []int {
 	return out
 }
 
+func TestOlderFileWithReadRepos(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "queue.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"next_id":2,"next_seq":2,"tasks":[{"id":1,"title":"old","repo":"app","read_repos":["lib"],"status":"queued"}]}`), 0o644))
+	s, err := Open(path)
+	require.NoError(t, err)
+	task, ok := s.Get(1)
+	require.True(t, ok)
+	assert.Equal(t, "old", task.Title)
+	assert.Equal(t, []string{"lib"}, task.Repos)
+	assert.Equal(t, []string{"app", "lib"}, task.Workspace())
+}
+
 func TestAddAndReopen(t *testing.T) {
 	s, path := open(t)
 	first := add(t, s, "  first  ", 0)
@@ -42,7 +54,7 @@ func TestAddAndReopen(t *testing.T) {
 	assert.Equal(t, "first", first.Title)
 	assert.Equal(t, StatusQueued, first.Status)
 	assert.False(t, first.Created.IsZero())
-	held, err := s.Add(Task{Title: "held", Repo: "app", Status: StatusHeld, ReadRepos: []string{"lib"}})
+	held, err := s.Add(Task{Title: "held", Repo: "app", Status: StatusHeld, Repos: []string{"lib"}})
 	require.NoError(t, err)
 	assert.Equal(t, 2, held.ID)
 	require.NoError(t, s.Delete(2))
@@ -214,7 +226,7 @@ func TestFindExternal(t *testing.T) {
 func TestCopiesAreIsolated(t *testing.T) {
 	s, _ := open(t)
 	now := time.Now().UTC()
-	task, err := s.Add(Task{Title: "x", Repo: "app", ReadRepos: []string{"lib"}})
+	task, err := s.Add(Task{Title: "x", Repo: "app", Repos: []string{"lib"}})
 	require.NoError(t, err)
 	_, err = s.Update(task.ID, func(t *Task) error {
 		t.Started, t.Finished = &now, &now
@@ -224,13 +236,13 @@ func TestCopiesAreIsolated(t *testing.T) {
 	require.NoError(t, err)
 
 	got, _ := s.Get(task.ID)
-	got.ReadRepos[0] = "changed"
+	got.Repos[0] = "changed"
 	got.Result.Summary = "changed"
 	*got.Started = now.Add(time.Hour)
 	*got.Finished = now.Add(time.Hour)
 
 	fresh, _ := s.Get(task.ID)
-	assert.Equal(t, []string{"lib"}, fresh.ReadRepos)
+	assert.Equal(t, []string{"lib"}, fresh.Repos)
 	assert.Equal(t, "kept", fresh.Result.Summary)
 	assert.True(t, fresh.Started.Equal(now))
 	assert.True(t, fresh.Finished.Equal(now))

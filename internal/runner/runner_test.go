@@ -50,7 +50,7 @@ func TestTaskIsDoneAndTheLoopGoesOn(t *testing.T) {
 	assert.Equal(t, Status{}, w.runner.Status())
 
 	text := w.transcript(first.ID)
-	assert.Contains(t, text, "system: attempt 1 starts: repository app, branch atq/1-fix-the-first-bug from main, agent sh, image none")
+	assert.Contains(t, text, "system: attempt 1 starts: branch atq/1-fix-the-first-bug in app from main, agent sh, image none")
 	assert.Contains(t, text, "agent: agent: iteration 1 in ")
 	assert.Contains(t, text, "system: the agent declared done: fixed the bug in fix.txt")
 	assert.Contains(t, text, "system: the run ended: done, 1 commits on atq/1-fix-the-first-bug")
@@ -58,9 +58,9 @@ func TestTaskIsDoneAndTheLoopGoesOn(t *testing.T) {
 
 	hooks, err := os.ReadFile(hookOut)
 	require.NoError(t, err)
-	assert.Equal(t, "1 done done atq/1-fix-the-first-bug 1  \n"+
-		"2 done done atq/2-fix-the-second-bug 1 jira ABC-7\n"+
-		"2 done done atq/2-fix-the-second-bug 1 jira ABC-7\n", string(hooks),
+	assert.Equal(t, "1 done done atq/1-fix-the-first-bug 1   [app]\n"+
+		"2 done done atq/2-fix-the-second-bug 1 jira ABC-7 [app]\n"+
+		"2 done done atq/2-fix-the-second-bug 1 jira ABC-7 [app]\n", string(hooks),
 		"the global command runs for each task, and the command of the source runs for its task")
 }
 
@@ -187,11 +187,11 @@ func TestSandboxLimits(t *testing.T) {
 	w.start()
 	require.Equal(t, queue.StatusDone, w.ended(first.ID).Status)
 
-	// The second task probes what it can reach. It can read lib.
+	// The second task probes what it can reach. lib is in its workspace.
 	w.cfg.Agents[0].Run = agentScript(t, "escape.sh")
 	mainBefore := git(t, w.git.Path("app"), "rev-parse", "refs/heads/main")
 	libBefore := git(t, w.cfg.Repos[1].Upstream, "rev-parse", "HEAD")
-	probe := w.add(queue.Task{Title: "Probe", ReadRepos: []string{"lib"}})
+	probe := w.add(queue.Task{Title: "Probe", Repos: []string{"lib"}})
 	got := w.ended(probe.ID)
 	require.Equal(t, queue.StatusDone, got.Status, w.transcript(probe.ID))
 
@@ -201,11 +201,61 @@ func TestSandboxLimits(t *testing.T) {
 	assert.Contains(t, text, "agent: OTHER-BRANCH: hidden")
 	assert.Contains(t, text, "agent: LIB: readable")
 	assert.Contains(t, text, "agent: PUSH-LIB: refused")
+	assert.Contains(t, text, "agent: PUSH-LIB-BRANCH: allowed", "each repository of the workspace takes a push to the task branch")
 	assert.Contains(t, text, "agent: EGRESS: 403")
 	assert.Contains(t, text, "agent: PROXY-VAR: unset", "with no allowed host the proxy variables are not set")
 	assert.Contains(t, text, "error: egress to example.test:80 refused")
 	assert.Equal(t, mainBefore, git(t, w.git.Path("app"), "rev-parse", "refs/heads/main"))
 	assert.Equal(t, libBefore, git(t, w.git.Path("lib"), "rev-parse", "refs/heads/main"))
+}
+
+// addSubmodule records a gitlink at path in the upstream dir, with url in .gitmodules.
+func addSubmodule(t *testing.T, dir, path, url, commit string) {
+	t.Helper()
+	gitmodules := filepath.Join(dir, ".gitmodules")
+	old, _ := os.ReadFile(gitmodules)
+	entry := "[submodule \"" + path + "\"]\n\tpath = " + path + "\n\turl = " + url + "\n"
+	require.NoError(t, os.WriteFile(gitmodules, append(old, entry...), 0o644))
+	git(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+commit+","+path)
+	git(t, dir, "add", ".gitmodules")
+	git(t, dir, "commit", "--quiet", "-m", "add submodule "+path)
+}
+
+func TestWorkspaceOfReposWithSubmodules(t *testing.T) {
+	var app, lib string
+	w := newWorld(t, agentScript(t, "workspace.sh"), "", func(cfg *config.Config) {
+		app, lib = cfg.Repos[0].Upstream, cfg.Repos[1].Upstream
+		cfg.Repos[0].Depth = 1
+	})
+	// tool is no configured repository, so the store mirrors it. deep is a submodule of tool, with a URL relative to the URL of tool.
+	deep, tool := newUpstream(t), newUpstream(t)
+	addSubmodule(t, tool, "deep", "../"+filepath.Base(deep), git(t, deep, "rev-parse", "HEAD"))
+	addSubmodule(t, app, "vendor/lib", "../"+filepath.Base(lib), git(t, lib, "rev-parse", "HEAD"))
+	addSubmodule(t, app, "tools/tool", tool, git(t, tool, "rev-parse", "HEAD"))
+
+	task := w.add(queue.Task{Title: "Change both", Repos: []string{"lib"}})
+	w.start()
+	got := w.ended(task.ID)
+	text := w.transcript(task.ID)
+	require.Equal(t, queue.StatusDone, got.Status, text)
+
+	assert.Contains(t, text, "agent: SHALLOW: true", "depth makes the clone shallow")
+	assert.Contains(t, text, "agent: VENDOR: hello", "a submodule that is a configured repository is checked out")
+	assert.Contains(t, text, "agent: TOOL: hello", "a submodule that no repository names is mirrored and checked out")
+	assert.Contains(t, text, "agent: DEEP: hello", "a submodule inside a submodule is checked out")
+	assert.Contains(t, text, "agent: ORIGIN-IS-UPSTREAM: 1")
+	assert.Contains(t, text, "agent: ORIGIN-LEADS-TO-GATEWAY: 1", "a rewrite rule leads the upstream URL to the gateway")
+	assert.Contains(t, text, "agent: LIB-BRANCH: "+got.Branch)
+	assert.Contains(t, text, "system: submodule "+tool+" is served from the store repository sub-")
+	assert.Contains(t, text, "the shim committed work the agent left uncommitted in lib")
+
+	require.Len(t, got.Result.Branches, 2)
+	assert.Equal(t, queue.BranchResult{Repo: "app", Base: "main", Head: git(t, w.git.Path("app"), "rev-parse", got.Branch), Commits: 1}, got.Result.Branches[0])
+	assert.Equal(t, queue.BranchResult{Repo: "lib", Base: "main", Head: git(t, w.git.Path("lib"), "rev-parse", got.Branch), Commits: 1}, got.Result.Branches[1])
+	assert.Equal(t, 2, got.Result.Commits)
+	assert.True(t, got.Result.Salvaged)
+	assert.Equal(t, "lib work", git(t, w.git.Path("lib"), "show", got.Branch+":lib.txt"))
+	assert.Equal(t, "app work", git(t, w.git.Path("app"), "show", got.Branch+":app.txt"))
 }
 
 func TestTaskThatCannotRunIsRejected(t *testing.T) {
@@ -216,7 +266,7 @@ func TestTaskThatCannotRunIsRejected(t *testing.T) {
 	}{
 		{queue.Task{Title: "a", Repo: "nope"}, `the repository "nope" is not in the configuration`},
 		{queue.Task{Title: "b", Agent: "nope"}, `the agent "nope" is not in the configuration`},
-		{queue.Task{Title: "c", ReadRepos: []string{"nope"}}, `the repository "nope" is not in the configuration`},
+		{queue.Task{Title: "c", Repos: []string{"nope"}}, `the repository "nope" is not in the configuration`},
 		{queue.Task{Title: "d", Base: "no-such-branch"}, `no branch "no-such-branch"`},
 	}
 	var ids []int

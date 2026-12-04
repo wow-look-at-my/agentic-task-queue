@@ -65,7 +65,9 @@ atq follow 1
 atq review 1
 ```
 
-A task can put more repositories into its workspace, read only: `atq add ... --repo app --read lib --read docs`. The task branch is always in the `--repo` repository. The web page has a checkbox for each repository.
+A task can work in several repositories: `atq add ... --repo app --with lib --with docs`. Each gets the task branch. The agent starts in `app`. The web page has a checkbox for each repository. Submodules are checked out too. A submodule that no `<repo>` names gets a mirror in the store.
+
+For a large repository, `<repo depth="1">` makes the clone in the sandbox shallow.
 
 `atq tui` opens the queue as a terminal browser. Its first screen is the board, which draws again every few seconds. Enter on a task opens it, and `a` lists what you can do with it.
 

@@ -50,7 +50,7 @@ func TestTaskSeesAndPushesOnlyItsBranch(t *testing.T) {
 	for _, version := range []string{"0", "2"} {
 		t.Run("protocol "+version, func(t *testing.T) {
 			f := newFixture(t)
-			url := serve(t, f.store, Access{Read: []string{"app"}, PushRepo: "app", PushBranch: "atq/2-mine"})
+			url := serve(t, f.store, Access{Read: []string{"app"}, PushRepos: []string{"app"}, PushBranch: "atq/2-mine"})
 			proto := "protocol.version=" + version
 
 			refs := git(t, "", "-c", proto, "ls-remote", url+"/app.git")
@@ -96,9 +96,29 @@ func TestTaskSeesAndPushesOnlyItsBranch(t *testing.T) {
 	}
 }
 
+func TestTaskPushesItsBranchInEachRepository(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, err := f.store.EnsureBranch(ctx, "lib", "atq/2-mine", "main", false)
+	require.NoError(t, err)
+	url := serve(t, f.store, Access{Read: []string{"app", "lib"}, PushRepos: []string{"app", "lib"}, PushBranch: "atq/2-mine"})
+
+	for _, name := range []string{"app", "lib"} {
+		work := t.TempDir()
+		git(t, work, "clone", "--quiet", "--branch", "atq/2-mine", url+"/"+name+".git", ".")
+		mine := commit(t, work, "fix.txt", "fixed in "+name+"\n", "fix "+name)
+		git(t, work, "push", "--quiet", "origin", "HEAD:atq/2-mine")
+		head, _, err := f.store.Head(ctx, name, "atq/2-mine")
+		require.NoError(t, err)
+		assert.Equal(t, mine, head, "the task branch of %s takes the push", name)
+		out, err := tryGit(work, "push", "origin", "HEAD:main")
+		require.Error(t, err, "main of %s must refuse the push: %s", name, out)
+	}
+}
+
 func TestPushRefusalNamesTheReason(t *testing.T) {
 	f := newFixture(t)
-	url := serve(t, f.store, Access{Read: []string{"app"}, PushRepo: "app", PushBranch: "atq/2-mine"})
+	url := serve(t, f.store, Access{Read: []string{"app"}, PushRepos: []string{"app"}, PushBranch: "atq/2-mine"})
 	work := t.TempDir()
 	git(t, work, "clone", "--quiet", "--branch", "atq/2-mine", url+"/app.git", ".")
 	commit(t, work, "fix.txt", "fixed\n", "my fix")
@@ -124,7 +144,7 @@ func TestReadOnlyAccess(t *testing.T) {
 func TestVisibleAndShowAll(t *testing.T) {
 	f := newFixture(t)
 
-	follow := serve(t, f.store, Access{Read: []string{"app"}, PushRepo: "app", PushBranch: "atq/2-mine", Visible: []string{"atq/1-secret"}})
+	follow := serve(t, f.store, Access{Read: []string{"app"}, PushRepos: []string{"app"}, PushBranch: "atq/2-mine", Visible: []string{"atq/1-secret"}})
 	refs := git(t, "", "ls-remote", follow+"/app.git")
 	assert.Contains(t, refs, "refs/heads/atq/1-secret", "a branch the task follows is shown")
 	assert.Contains(t, refs, "refs/heads/atq/2-mine")
@@ -139,7 +159,7 @@ func TestVisibleAndShowAll(t *testing.T) {
 
 func TestOnlyTheSmartProtocolIsServed(t *testing.T) {
 	f := newFixture(t)
-	url := serve(t, f.store, Access{Read: []string{"app"}, PushRepo: "app", PushBranch: "atq/2-mine"})
+	url := serve(t, f.store, Access{Read: []string{"app"}, PushRepos: []string{"app"}, PushBranch: "atq/2-mine"})
 
 	cases := []struct {
 		method string

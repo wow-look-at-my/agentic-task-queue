@@ -1,7 +1,10 @@
 // Package queue holds the task model and the file-backed task store.
 package queue
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Status is the place of a task in its life cycle.
 type Status string
@@ -43,8 +46,8 @@ type Task struct {
 	Repo string `json:"repo"`
 	// Base is the branch the task branch starts from. Empty means the base of the repository.
 	Base string `json:"base,omitempty"`
-	// ReadRepos names more configured repositories the agent can clone.
-	ReadRepos []string `json:"read_repos,omitempty"`
+	// Repos names more configured repositories in the workspace. Each gets the task branch, like Repo.
+	Repos []string `json:"repos,omitempty"`
 	// Agent names a configured agent. Empty means the default agent.
 	Agent    string `json:"agent,omitempty"`
 	Priority int    `json:"priority"`
@@ -73,10 +76,12 @@ type Result struct {
 	Summary string `json:"summary,omitempty"`
 	// Detail is the explanation the daemon adds.
 	Detail string `json:"detail,omitempty"`
-	// Head is the commit of the task branch after the run.
+	// Head is the commit of the task branch in Repo after the run.
 	Head string `json:"head,omitempty"`
-	// Commits counts the commits the task branch has over its base.
+	// Commits counts the commits the task branches of all repositories have over their bases.
 	Commits int `json:"commits"`
+	// Branches holds the task branch of each repository of the workspace, Repo first.
+	Branches []BranchResult `json:"branches,omitempty"`
 	// Salvaged is true when the shim committed or pushed work the agent left behind.
 	Salvaged     bool  `json:"salvaged,omitempty"`
 	ExitCode     int   `json:"exit_code"`
@@ -84,6 +89,36 @@ type Result struct {
 	LLMRequests  int   `json:"llm_requests"`
 	InputTokens  int64 `json:"input_tokens"`
 	OutputTokens int64 `json:"output_tokens"`
+}
+
+// BranchResult is the task branch of one repository after a run.
+type BranchResult struct {
+	Repo    string `json:"repo"`
+	Base    string `json:"base"`
+	Head    string `json:"head,omitempty"`
+	Commits int    `json:"commits"`
+}
+
+// Workspace returns Repo and then Repos.
+func (t Task) Workspace() []string {
+	return append([]string{t.Repo}, t.Repos...)
+}
+
+// UnmarshalJSON also reads read_repos, the name an older daemon wrote for Repos.
+func (t *Task) UnmarshalJSON(data []byte) error {
+	type plain Task
+	var in struct {
+		plain
+		ReadRepos []string `json:"read_repos"`
+	}
+	if err := json.Unmarshal(data, &in); err != nil {
+		return err
+	}
+	*t = Task(in.plain)
+	if len(t.Repos) == 0 {
+		t.Repos = in.ReadRepos
+	}
+	return nil
 }
 
 // Terminal reports whether a status ends a run.
