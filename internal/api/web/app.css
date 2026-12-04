@@ -102,6 +102,16 @@ fieldset {
 	border: 0;
 }
 
+[hidden] {
+	display: none;
+}
+
+legend {
+	float: left;
+	padding: 0;
+	color: var(--dim);
+}
+
 fieldset input[type="number"] {
 	width: 5rem;
 }

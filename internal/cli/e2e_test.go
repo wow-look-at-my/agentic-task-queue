@@ -122,7 +122,7 @@ func TestTaskRunsInARealContainer(t *testing.T) {
 	var status map[string]any
 	require.Eventually(t, func() bool { return getJSON(t, base+"/api/status", &status) == http.StatusOK }, time.Minute, 50*time.Millisecond)
 
-	resp, err := http.Post(base+"/api/tasks", "application/json", strings.NewReader(`{"title":"Fix the bug","body":"Add fix.txt."}`))
+	resp, err := http.Post(base+"/api/tasks", "application/json", strings.NewReader(`{"title":"Fix the bug","body":"Add fix.txt.","repo":"app"}`))
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -215,9 +215,12 @@ func clientDrivesTheDaemon(t *testing.T, base string) {
 	assert.Contains(t, logs, "agent: NETWORK: none")
 	assert.Contains(t, must("follow", "1"), "the run ended: done")
 
-	assert.Contains(t, must("add", "Held from the client", "--hold", "--priority", "3", "--body", "Not for now."), `"status": "held"`)
-	must("edit", "2", "--title", "Renamed by the client", "--priority", "4")
+	added := must("add", "Held from the client", "--repo", "app", "--hold", "--priority", "3", "--body", "Not for now.")
+	assert.Contains(t, added, `"status": "held"`)
+	assert.NotContains(t, added, "read_repos")
+	must("edit", "2", "--title", "Renamed by the client", "--priority", "4", "--read", "lib")
 	shown := must("show", "2")
+	assert.Regexp(t, `"read_repos": \[\s*"lib"\s*\]`, shown)
 	assert.Contains(t, shown, "Renamed by the client")
 	assert.Contains(t, shown, `"priority": 4`)
 	assert.Contains(t, shown, "Not for now.", "a flag that is absent leaves its field as it is")
@@ -254,7 +257,7 @@ func TestCheckConfig(t *testing.T) {
 	defer rootCmd.SetOut(nil)
 	rootCmd.SetArgs([]string{"check-config", "--config", configFile})
 	require.NoError(t, rootCmd.ExecuteContext(context.Background()))
-	assert.Contains(t, out.String(), "is valid: 1 repos, 1 agents, 1 providers, 0 sources, 0 hosts reachable from a sandbox; state in /srv/state")
+	assert.Contains(t, out.String(), "is valid: 2 repos, 1 agents, 1 providers, 0 sources, 0 hosts reachable from a sandbox; state in /srv/state")
 
 	missing := filepath.Join(t.TempDir(), "missing.xml")
 	for _, command := range []string{"check-config", "serve"} {

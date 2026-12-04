@@ -149,12 +149,14 @@ func TestAddListGet(t *testing.T) {
 	assert.Equal(t, "Fix it", first.Title)
 	assert.Equal(t, queue.StatusQueued, first.Status)
 	assert.Equal(t, []string{"lib"}, first.ReadRepos)
+	cleaned := r.add(`{"title":"Both","repo":"app","read_repos":[" lib ","app","","lib"]}`)
+	assert.Equal(t, []string{"lib"}, cleaned.ReadRepos, "a blank, a repeat and the task repository are dropped")
 	held := r.add(`{"title":"Later","repo":"lib","hold":true}`)
 	assert.Equal(t, queue.StatusHeld, held.Status)
 
 	var tasks []queue.Task
 	require.Equal(t, http.StatusOK, r.call(http.MethodGet, "/api/tasks", "", &tasks))
-	assert.Len(t, tasks, 2)
+	assert.Len(t, tasks, 3)
 	require.Equal(t, http.StatusOK, r.call(http.MethodGet, "/api/tasks?status=held,done", "", &tasks))
 	require.Len(t, tasks, 1)
 	assert.Equal(t, held.ID, tasks[0].ID)
@@ -193,6 +195,12 @@ func TestEditMoveDelete(t *testing.T) {
 	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"hold":false}`, &edited))
 	assert.Equal(t, queue.StatusQueued, edited.Status)
 	assert.Equal(t, "a2", edited.Title, "a field that is absent stays as it is")
+	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"read_repos":["lib"]}`, &edited))
+	assert.Equal(t, []string{"lib"}, edited.ReadRepos)
+	var narrowed queue.Task
+	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"repo":"lib"}`, &narrowed))
+	assert.Empty(t, narrowed.ReadRepos, "the task repository leaves the extra repositories")
+	require.Equal(t, http.StatusOK, r.call(http.MethodPatch, "/api/tasks/1", `{"repo":"app"}`, &edited))
 	assert.Contains(t, r.refused(http.MethodPatch, "/api/tasks/1", `{"repo":"nope"}`, http.StatusBadRequest), `the repository "nope"`)
 	assert.Contains(t, r.refused(http.MethodPatch, "/api/tasks/99", `{}`, http.StatusNotFound), "task not found")
 	assert.Contains(t, r.refused(http.MethodPatch, "/api/tasks/x", `{}`, http.StatusBadRequest), "must be a number")

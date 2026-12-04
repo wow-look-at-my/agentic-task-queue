@@ -94,7 +94,7 @@ function renderTasks() {
 			element("td", task.id),
 			element("td", task.status, { "data-status": task.status }),
 			element("td", task.title),
-			element("td", task.repo),
+			element("td", repoText(task)),
 			element("td", resultText(task)),
 		);
 		const cell = element("td");
@@ -130,6 +130,49 @@ function fill(select, names, chosen) {
 	select.value = chosen ?? names[0] ?? "";
 }
 
+const workspace = $("#workspace");
+
+// fillWorkspace makes one checkbox for each repository. The checked boxes are kept when the list is drawn again.
+function fillWorkspace(names) {
+	const boxes = [...workspace.querySelectorAll("input")];
+	if (boxes.map((box) => box.value).join("\n") === names.join("\n")) {
+		return;
+	}
+	const checked = readRepos();
+	workspace.replaceChildren(workspace.querySelector("legend"), ...names.map((name) => {
+		const label = element("label");
+		const box = element("input", "", { type: "checkbox", value: name });
+		box.checked = checked.includes(name);
+		label.append(box, ` ${name}`);
+		return label;
+	}));
+	workspace.hidden = names.length < 2;
+	showWorkspace();
+}
+
+function readRepos() {
+	return [...workspace.querySelectorAll("input:checked")].map((box) => box.value).filter((name) => name !== form.elements.repo.value);
+}
+
+// showWorkspace hides the box of the repository that gets the task branch, because that one is always in the workspace.
+function showWorkspace() {
+	for (const box of workspace.querySelectorAll("input")) {
+		box.parentElement.hidden = box.value === form.elements.repo.value;
+	}
+}
+
+function setReadRepos(names) {
+	for (const box of workspace.querySelectorAll("input")) {
+		box.checked = names.includes(box.value);
+	}
+}
+
+function repoText(task) {
+	return [task.repo, ...(task.read_repos ?? [])].join(" + ");
+}
+
+form.elements.repo.addEventListener("change", showWorkspace);
+
 async function refresh() {
 	let status;
 	try {
@@ -158,6 +201,8 @@ async function refresh() {
 	$("#pause").textContent = runner.paused ? "Resume" : "Pause";
 	$("#pause").dataset.paused = String(runner.paused);
 	fill(form.elements.repo, status.repos);
+	fillWorkspace(status.repos);
+	showWorkspace();
 	fill(form.elements.agent, status.agents, status.default_agent);
 	renderTasks();
 	renderDetail();
@@ -168,6 +213,8 @@ function startEdit(task) {
 	form.elements.title.value = task.title;
 	form.elements.body.value = task.body ?? "";
 	form.elements.repo.value = task.repo;
+	setReadRepos(task.read_repos ?? []);
+	showWorkspace();
 	form.elements.agent.value = task.agent || form.elements.agent.value;
 	form.elements.base.value = task.base ?? "";
 	form.elements.priority.value = task.priority;
@@ -178,6 +225,8 @@ function startEdit(task) {
 
 form.addEventListener("reset", () => {
 	editing = 0;
+	// The reset event comes before the fields go back to their defaults.
+	setTimeout(showWorkspace);
 	form.querySelector("[type=submit]").textContent = "Add task";
 	form.querySelector("[type=reset]").hidden = true;
 });
@@ -189,6 +238,7 @@ form.addEventListener("submit", async (event) => {
 		title: fields.title.value,
 		body: fields.body.value,
 		repo: fields.repo.value,
+		read_repos: readRepos(),
 		agent: fields.agent.value,
 		base: fields.base.value,
 		priority: Number(fields.priority.value),
@@ -213,6 +263,7 @@ function renderDetail() {
 	const facts = {
 		Status: task.status,
 		Repo: task.repo,
+		"Read only": task.read_repos?.join(", "),
 		Branch: task.branch,
 		Attempts: task.attempts,
 		Source: task.source && `${task.source} ${task.external_id}`,
