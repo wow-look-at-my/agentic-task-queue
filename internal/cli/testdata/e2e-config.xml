@@ -13,6 +13,7 @@
 		<header name="Authorization">Bearer ${env:ATQ_E2E_KEY}</header>
 	</provider>
 	<repo name="app" upstream="@UPSTREAM@"/>
+	<repo name="lib" upstream="@UPSTREAM@"/>
 	<agent name="script" image="alpine/git:v2.54.1">
 		<file path="/opt/question.json">{"messages":[{"role":"user","content":"what is the fix?"}]}</file>
 		<file path="/opt/agent.sh"><![CDATA[

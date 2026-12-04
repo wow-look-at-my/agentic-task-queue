@@ -55,6 +55,20 @@ func (in taskInput) apply(t *queue.Task) {
 			t.Status = queue.StatusHeld
 		}
 	}
+	t.ReadRepos = workspace(t.Repo, t.ReadRepos)
+}
+
+// workspace removes blanks, repeats and the task repository from the extra repositories. The shim clones each name into its own directory, so a repeat fails the run.
+func workspace(repo string, names []string) []string {
+	var out []string
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" || name == repo || slices.Contains(out, name) {
+			continue
+		}
+		out = append(out, name)
+	}
+	return out
 }
 
 // check refuses a task that names something the configuration does not have. The runner would reject it later, and the person who adds it must hear it now.
