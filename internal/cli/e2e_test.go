@@ -217,10 +217,10 @@ func clientDrivesTheDaemon(t *testing.T, base string) {
 
 	added := must("add", "Held from the client", "--repo", "app", "--hold", "--priority", "3", "--body", "Not for now.")
 	assert.Contains(t, added, `"status": "held"`)
-	assert.NotContains(t, added, "read_repos")
-	must("edit", "2", "--title", "Renamed by the client", "--priority", "4", "--read", "lib")
+	assert.NotContains(t, added, `"repos"`)
+	must("edit", "2", "--title", "Renamed by the client", "--priority", "4", "--with", "lib")
 	shown := must("show", "2")
-	assert.Regexp(t, `"read_repos": \[\s*"lib"\s*\]`, shown)
+	assert.Regexp(t, `"repos": \[\s*"lib"\s*\]`, shown)
 	assert.Contains(t, shown, "Renamed by the client")
 	assert.Contains(t, shown, `"priority": 4`)
 	assert.Contains(t, shown, "Not for now.", "a flag that is absent leaves its field as it is")

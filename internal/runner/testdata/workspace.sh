@@ -5,7 +5,8 @@ echo "SHALLOW: $(git rev-parse --is-shallow-repository)"
 echo "VENDOR: $(cat vendor/lib/README.md)"
 echo "TOOL: $(cat tools/tool/README.md)"
 echo "DEEP: $(cat tools/tool/deep/README.md)"
-echo "ORIGIN-IS-UPSTREAM: $(git remote get-url origin | grep -c -v 127.0.0.1)"
+echo "ORIGIN-IS-UPSTREAM: $(git config remote.origin.url | grep -c -v 127.0.0.1)"
+echo "ORIGIN-LEADS-TO-GATEWAY: $(git remote get-url origin | grep -c 127.0.0.1)"
 echo "app work" > app.txt
 git add app.txt
 git commit --quiet -m "app work"

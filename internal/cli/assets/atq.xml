@@ -132,7 +132,7 @@
 		<flag name="repo" short="r" type="string" default="" description="The configured repository that gets the task branch. Not needed when the daemon has one repository." suggest="repos" suggest-field="name"/>
 		<flag name="agent" type="string" default="" description="A configured agent. The default agent when empty." suggest="agents" suggest-field="name"/>
 		<flag name="base" type="string" default="" description="The branch to start from. The base of the repository when empty."/>
-		<flag name="read" type="string-slice" description="One more repository in the workspace, read only. Repeat the flag for more." suggest="repos" suggest-field="name"/>
+		<flag name="with" type="string-slice" description="One more repository in the workspace. It gets the task branch too, and the agent can push to it. Repeat the flag for more." suggest="repos" suggest-field="name"/>
 		<flag name="priority" short="p" type="int" default="0" description="A higher number runs sooner."/>
 		<flag name="hold" type="bool" description="Keep the task in the queue, and do not run it until it is released."/>
 		<run>
@@ -140,7 +140,7 @@
 				<url><value name="var.base"/>/api/tasks</url>
 				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
 				<header name="Content-Type">application/json</header>
-				<body>{{ dict "title" .arg.title "body" .flag.body "repo" .flag.repo "agent" .flag.agent "base" .flag.base "read_repos" .flag.read "priority" .flag.priority "hold" .flag.hold | toJson }}</body>
+				<body>{{ dict "title" .arg.title "body" .flag.body "repo" .flag.repo "agent" .flag.agent "base" .flag.base "repos" .flag.with "priority" .flag.priority "hold" .flag.hold | toJson }}</body>
 				<response/>
 			</request>
 		</run>
@@ -154,14 +154,14 @@
 		<flag name="repo" short="r" type="string" default="" suggest="repos" suggest-field="name"/>
 		<flag name="agent" type="string" default="" suggest="agents" suggest-field="name"/>
 		<flag name="base" type="string" default=""/>
-		<flag name="read" type="string-slice" description="The repositories in the workspace besides the task repository, read only. Repeat the flag for more. The list replaces the old one." suggest="repos" suggest-field="name"/>
+		<flag name="with" type="string-slice" description="The repositories in the workspace besides the task repository. Repeat the flag for more. The list replaces the old one." suggest="repos" suggest-field="name"/>
 		<flag name="priority" short="p" type="string" default="" description="A higher number runs sooner."/>
 		<run>
 			<request method="PATCH">
 				<url><value name="var.base"/>/api/tasks/<value name="arg.id"/></url>
 				<if test="var.token"><header name="Authorization">Bearer <value name="var.token"/></header></if>
 				<header name="Content-Type">application/json</header>
-				<body><![CDATA[{{ $b := dict }}{{ range $k := list "title" "body" "repo" "agent" "base" }}{{ with index $.flag $k }}{{ $_ := set $b $k . }}{{ end }}{{ end }}{{ with .flag.priority }}{{ $_ := set $b "priority" (atoi .) }}{{ end }}{{ with .flag.read }}{{ $_ := set $b "read_repos" . }}{{ end }}{{ $b | toJson }}]]></body>
+				<body><![CDATA[{{ $b := dict }}{{ range $k := list "title" "body" "repo" "agent" "base" }}{{ with index $.flag $k }}{{ $_ := set $b $k . }}{{ end }}{{ end }}{{ with .flag.priority }}{{ $_ := set $b "priority" (atoi .) }}{{ end }}{{ with .flag.with }}{{ $_ := set $b "repos" . }}{{ end }}{{ $b | toJson }}]]></body>
 				<response/>
 			</request>
 		</run>

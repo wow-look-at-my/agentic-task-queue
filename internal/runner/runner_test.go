@@ -244,6 +244,7 @@ func TestWorkspaceOfReposWithSubmodules(t *testing.T) {
 	assert.Contains(t, text, "agent: TOOL: hello", "a submodule that no repository names is mirrored and checked out")
 	assert.Contains(t, text, "agent: DEEP: hello", "a submodule inside a submodule is checked out")
 	assert.Contains(t, text, "agent: ORIGIN-IS-UPSTREAM: 1")
+	assert.Contains(t, text, "agent: ORIGIN-LEADS-TO-GATEWAY: 1", "a rewrite rule leads the upstream URL to the gateway")
 	assert.Contains(t, text, "agent: LIB-BRANCH: "+got.Branch)
 	assert.Contains(t, text, "system: submodule "+tool+" is served from the store repository sub-")
 	assert.Contains(t, text, "the shim committed work the agent left uncommitted in lib")
