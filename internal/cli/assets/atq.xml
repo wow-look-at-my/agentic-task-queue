@@ -27,7 +27,7 @@
 			<field name="id">id</field>
 			<field name="status">status</field>
 			<field name="prio">priority</field>
-			<field name="repo">repo</field>
+			<field name="repo" expr="{{ .repo }}{{ range .repos }} + {{ . }}{{ end }}"/>
 			<field name="title" truncate="60">title</field>
 			<field name="result" expr="{{ if .result }}{{ .result.outcome }}, {{ .result.commits }} commits{{ if .result.salvaged }}, salvaged{{ end }}{{ else if .note }}waiting: {{ .note }}{{ end }}"/>
 			<field name="tokens" priority="-1" expr="{{ with .result }}{{ .input_tokens }} in, {{ .output_tokens }} out{{ end }}"/>
@@ -97,7 +97,9 @@
 			<field name="id">id</field>
 			<field name="status">status</field>
 			<field name="prio">priority</field>
-			<field name="repo">repo</field>
+			<field name="repo" show_in="!json" expr="{{ .repo }}{{ range .repos }} + {{ . }}{{ end }}"/>
+			<field name="repo" show_in="json">repo</field>
+			<field name="repos" show_in="json">repos</field>
 			<field name="title" truncate="60">title</field>
 			<field name="result" show_in="!json" expr="{{ if .result }}{{ .result.outcome }}, {{ .result.commits }} commits{{ if .result.salvaged }}, salvaged{{ end }}{{ else if .note }}waiting: {{ .note }}{{ end }}"/>
 			<field name="branch" show_in="json">branch</field>
@@ -258,7 +260,7 @@
 		</run>
 	</command>
 
-	<command name="review" description="Show the commits of a task and the commands that fetch its branch.">
+	<command name="review" description="Show the commits of a task in each repository of its workspace, and the commands that fetch its branch.">
 		<arg name="id" type="int" required="true" description="Task id." suggest="list" suggest-field="id"/>
 		<fields>
 			<field name="repo">repo</field>

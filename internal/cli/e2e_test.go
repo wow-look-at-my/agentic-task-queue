@@ -226,7 +226,9 @@ func clientDrivesTheDaemon(t *testing.T, base string) {
 	assert.Contains(t, shown, "Not for now.", "a flag that is absent leaves its field as it is")
 	must("top", "2")
 	must("bottom", "2")
-	assert.Contains(t, must("list", "--status", "held"), "Renamed by the client")
+	held := must("list", "--status", "held")
+	assert.Contains(t, held, "Renamed by the client")
+	assert.Contains(t, held, "app + lib", "the list shows the whole workspace")
 	assert.NotContains(t, must("list", "--status", "queued"), "Renamed by the client")
 
 	assert.Contains(t, must("pause"), `"paused": true`)

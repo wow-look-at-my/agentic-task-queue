@@ -34,6 +34,7 @@
 	<!--
 		A repository the agents work on. The daemon fetches upstream with your own git credentials before each run.
 		Each task gets one branch in <state dir>/git/<name>.git, and nothing is ever pushed to upstream.
+		depth="1" gives the sandbox a shallow clone, for a large repository.
 	-->
 	<repo name="api-cli" upstream="https://github.com/wow-look-at-my/api-cli.git"/>
 

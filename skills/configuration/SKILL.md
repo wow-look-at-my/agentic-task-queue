@@ -34,7 +34,9 @@ The values in this block are the defaults, where an element has one.
 
 	<!-- upstream is fetched before each run and never pushed to. No upstream: the repository lives only in the store. -->
 	<!-- base: the branch a task starts from. Default: the HEAD of upstream. -->
-	<repo name="app" upstream="https://github.com/me/app.git" base="main"/>
+	<!-- depth: a shallow clone in the sandbox, with this many commits. Default 0: the whole history. Submodules keep their whole history. -->
+	<!-- A name that starts with sub- is kept for the mirrors of submodules. -->
+	<repo name="app" upstream="https://github.com/me/app.git" base="main" depth="1"/>
 
 	<!-- One agent is the default. With several agents, exactly one says default="true". -->
 	<agent name="slh" image="atq-agent-slh:latest" default="true" platform="" workdir="/work">
@@ -75,8 +77,8 @@ Everything in `<agent>` goes into the sandbox, so `${env:...}` there is an error
 ${ATQ_GATEWAY}      base URL of the daemon, as the sandbox sees it
 ${ATQ_HOME}         a directory for the files of the shim: prompt.md, continue.md, gitconfig, bin/
 ${ATQ_TASK_ID}      the task number
-${ATQ_REPO}         the repository of the task
-${ATQ_BRANCH}       the branch that accepts a push
+${ATQ_REPO}         the first repository of the workspace; the agent starts in its checkout
+${ATQ_BRANCH}       the branch that accepts a push, in each repository of the workspace
 ${ATQ_BASE}         the branch the task started from
 ${ATQ_WORKDIR}      the directory that holds the checkouts
 ${ATQ_PROMPT_FILE}  the prompt for this start of the agent
@@ -114,9 +116,11 @@ A command gets the result in its environment:
 
 ```text
 ATQ_TASK_ID  ATQ_TITLE  ATQ_STATUS  ATQ_OUTCOME  ATQ_SUMMARY  ATQ_DETAIL
-ATQ_REPO  ATQ_BRANCH  ATQ_HEAD  ATQ_COMMITS
+ATQ_REPO  ATQ_REPOS  ATQ_BRANCH  ATQ_HEAD  ATQ_COMMITS
 ATQ_SOURCE  ATQ_EXTERNAL_ID  ATQ_URL
 ATQ_STORE  ATQ_TRANSCRIPT
 ```
+
+`ATQ_REPOS` names every repository of the workspace, separated by spaces, `ATQ_REPO` first. `ATQ_HEAD` and `ATQ_STORE` are about `ATQ_REPO`. `ATQ_COMMITS` counts the commits of all the repositories.
 
 A task from a source runs the commands of that source, then the commands at the root. A command that fails is written to the daemon log and does not change the task.

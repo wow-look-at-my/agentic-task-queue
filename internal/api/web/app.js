@@ -287,9 +287,9 @@ async function showReview(id) {
 	const box = $("#review");
 	box.textContent = "";
 	try {
-		const review = await api("GET", `/api/tasks/${id}/review`);
+		const reviews = await api("GET", `/api/tasks/${id}/review`);
 		if (id === selected) {
-			box.textContent = `${review.changes}\n\nReview it:\n  ${review.fetch}\n  git -C ${review.store} log ${review.base}..${review.branch}`;
+			box.textContent = reviews.map((review) => `# ${review.repo}\n${review.changes}\n\nReview it:\n  ${review.fetch}\n  git -C ${review.store} log ${review.base}..${review.branch}`).join("\n\n");
 		}
 	} catch {
 		// A task that has not run has no branch, and then there is nothing to show.

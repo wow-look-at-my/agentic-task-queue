@@ -58,9 +58,9 @@ func TestTaskIsDoneAndTheLoopGoesOn(t *testing.T) {
 
 	hooks, err := os.ReadFile(hookOut)
 	require.NoError(t, err)
-	assert.Equal(t, "1 done done atq/1-fix-the-first-bug 1  \n"+
-		"2 done done atq/2-fix-the-second-bug 1 jira ABC-7\n"+
-		"2 done done atq/2-fix-the-second-bug 1 jira ABC-7\n", string(hooks),
+	assert.Equal(t, "1 done done atq/1-fix-the-first-bug 1   [app]\n"+
+		"2 done done atq/2-fix-the-second-bug 1 jira ABC-7 [app]\n"+
+		"2 done done atq/2-fix-the-second-bug 1 jira ABC-7 [app]\n", string(hooks),
 		"the global command runs for each task, and the command of the source runs for its task")
 }
 
