@@ -139,6 +139,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/tasks/{id}/top", handle(s.move(true)))
 	mux.HandleFunc("POST /api/tasks/{id}/bottom", handle(s.move(false)))
 	mux.HandleFunc("GET /api/tasks/{id}/review", handle(s.review))
+	mux.HandleFunc("GET /api/tasks/{id}/diff", handle(s.diff))
 	mux.HandleFunc("GET /api/tasks/{id}/transcript", s.transcript)
 
 	var repos []string

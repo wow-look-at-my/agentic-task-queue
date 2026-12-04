@@ -188,6 +188,11 @@ func (s *Store) Review(ctx context.Context, name, base, branch string) (string, 
 	return strings.TrimSpace(log + "\n" + stat), nil
 }
 
+// Diff returns the patch a task branch adds to its base.
+func (s *Store) Diff(ctx context.Context, name, base, branch string) (string, error) {
+	return s.run(ctx, false, s.Path(name), "diff", "--no-color", "--no-ext-diff", "refs/heads/"+base+"...refs/heads/"+branch)
+}
+
 // BranchName makes the branch name of a task from its id and its title.
 func BranchName(id int, title string) string {
 	var slug strings.Builder
