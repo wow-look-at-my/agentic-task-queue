@@ -26,3 +26,7 @@ jobs:
           curl -fsSL https://apt.pazer.build/api-cli/install.sh | sudo sh
           sudo apt-get install -y api-cli
       - uses: wow-look-at-my/go-toolchain@lkgb
+        with:
+          autorelease_args: create_service=true
+          service-args: serve
+          apt-depends: 'git, docker.io | docker-ce'

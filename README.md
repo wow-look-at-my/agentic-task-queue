@@ -46,15 +46,26 @@ Build the default agent image. It holds [slh](https://github.com/wow-look-at-my/
 docker build --secret id=buildhost_token,env=BUILDHOST_READ_TOKEN -t atq-agent-slh images/agent-slh
 ```
 
-Write a config from the example, then start the daemon:
+Write a config from the example:
 
 ```bash
 mkdir -p ~/.config/agentic-task-queue
 cp config.example.xml ~/.config/agentic-task-queue/config.xml
 agentic-task-queue check-config
 agentic-task-queue install-cli
-DEEPSEEK_API_KEY=your-key agentic-task-queue serve
 ```
+
+The package installs a systemd user service that runs `agentic-task-queue serve` and starts it at each graphical login. The service gets its secrets from `~/.config/environment.d`, and your user must be able to run `docker`:
+
+```bash
+mkdir -p ~/.config/environment.d
+echo 'DEEPSEEK_API_KEY=your-key' > ~/.config/environment.d/agentic-task-queue.conf
+systemctl --user daemon-reload
+systemctl --user restart agentic-task-queue
+journalctl --user -u agentic-task-queue -f
+```
+
+On macOS, `brew services start pazer/build/agentic-task-queue` does the same. You can also run `agentic-task-queue serve` yourself.
 
 Give it work and watch:
 
