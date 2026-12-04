@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/wow-look-at-my/agentic-task-queue/internal/gateway"
@@ -125,7 +126,7 @@ func (s *session) salvage(ctx context.Context, repoDir, branch string) (bool, er
 			return false, err
 		}
 		salvaged = true
-		s.note(ctx, transcript.KindSystem, "the shim committed work the agent left uncommitted")
+		s.note(ctx, transcript.KindSystem, "the shim committed work the agent left uncommitted in "+filepath.Base(repoDir))
 	}
 	local, err := s.git(ctx, repoDir, "rev-parse", "HEAD")
 	if err != nil {
@@ -148,6 +149,6 @@ func (s *session) salvage(ctx context.Context, repoDir, branch string) (bool, er
 	if _, err := s.git(ctx, repoDir, "push", "--quiet", "origin", "HEAD:refs/heads/"+branch); err != nil {
 		return salvaged, fmt.Errorf("the work in the sandbox is not in the store: %w", err)
 	}
-	s.note(ctx, transcript.KindSystem, "the shim pushed commits the agent left unpushed")
+	s.note(ctx, transcript.KindSystem, "the shim pushed commits the agent left unpushed in "+filepath.Base(repoDir))
 	return true, nil
 }

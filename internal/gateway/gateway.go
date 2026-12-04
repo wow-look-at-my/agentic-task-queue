@@ -23,9 +23,11 @@ type Spec struct {
 	Repo     string `json:"repo"`
 	Branch   string `json:"branch"`
 	Base     string `json:"base"`
-	// ReadRepos are more repositories the shim clones next to the task repository.
-	ReadRepos []string `json:"read_repos,omitempty"`
-	Workdir   string   `json:"workdir"`
+	// Checkouts are the repositories of the workspace, Repo first. The shim clones each on Branch, with its submodules, into Workdir.
+	Checkouts []Checkout `json:"checkouts"`
+	// Rewrites lead each upstream URL and submodule URL to the gateway.
+	Rewrites []Rewrite `json:"rewrites,omitempty"`
+	Workdir  string    `json:"workdir"`
 	// Run and ContinueRun are shell commands. An empty ContinueRun means Run again.
 	Run         string            `json:"run"`
 	ContinueRun string            `json:"continue_run,omitempty"`
@@ -34,6 +36,21 @@ type Spec struct {
 	Iterations  int               `json:"iterations"`
 	// Proxy is true when some host is reachable, so the shim sets the proxy variables.
 	Proxy bool `json:"proxy"`
+}
+
+// Checkout is one repository the shim clones.
+type Checkout struct {
+	Repo string `json:"repo"`
+	// URL is the origin of the checkout. It is the upstream, so that relative submodule URLs resolve as they do outside.
+	URL string `json:"url,omitempty"`
+	// Depth limits the history of the clone. Zero means the whole history.
+	Depth int `json:"depth,omitempty"`
+}
+
+// Rewrite says that git fetches and pushes URL at the gateway path of Repo.
+type Rewrite struct {
+	URL  string `json:"url"`
+	Repo string `json:"repo"`
 }
 
 // File is a file the shim writes before the agent starts.

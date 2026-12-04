@@ -72,7 +72,12 @@ type Repo struct {
 	Upstream string
 	// Base is the branch a task branch starts from.
 	Base string
+	// Depth limits the history of the clone in a sandbox to this many commits. Zero means the whole history.
+	Depth int
 }
+
+// MirrorPrefix starts the store name of a submodule that no <repo> names. The daemon makes such a mirror itself.
+const MirrorPrefix = "sub-"
 
 // Agent is one way to run a coding agent in a container.
 type Agent struct {

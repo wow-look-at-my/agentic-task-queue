@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -62,7 +63,7 @@ func (r *Runner) runTask(ctx context.Context, task queue.Task) error {
 		return r.reject(task, fmt.Sprintf("the agent %q is not in the configuration", task.Agent))
 	}
 	repos := []config.Repo{repo}
-	for _, name := range task.ReadRepos {
+	for _, name := range task.Repos {
 		extra, ok := r.Cfg.Repo(name)
 		if !ok {
 			return r.reject(task, fmt.Sprintf("the repository %q is not in the configuration", name))
@@ -74,18 +75,24 @@ func (r *Runner) runTask(ctx context.Context, task queue.Task) error {
 			return err
 		}
 	}
-	base := task.Base
-	if base == "" {
-		var err error
-		if base, err = r.Git.BaseBranch(ctx, repo); err != nil {
-			return r.reject(task, err.Error())
-		}
+	bases, err := r.bases(ctx, task, repos)
+	if err != nil {
+		return r.reject(task, err.Error())
 	}
+	base := bases[0]
 	branch := task.Branch
 	if branch == "" {
 		branch = gitstore.BranchName(task.ID, task.Title)
 	}
-	if _, err := r.Git.EnsureBranch(ctx, repo.Name, branch, base, false); err != nil {
+	roots := make([]gitstore.Root, len(repos))
+	for i, rp := range repos {
+		if _, err := r.Git.EnsureBranch(ctx, rp.Name, branch, bases[i], false); err != nil {
+			return r.reject(task, err.Error())
+		}
+		roots[i] = gitstore.Root{Repo: rp, Rev: branch}
+	}
+	subs, err := r.Git.Submodules(ctx, r.Cfg.Repos, roots)
+	if err != nil {
 		return r.reject(task, err.Error())
 	}
 	log, err := r.Logs.Open(task.ID)
@@ -117,12 +124,36 @@ func (r *Runner) runTask(ctx context.Context, task queue.Task) error {
 	if err != nil {
 		return err
 	}
-	log.Add(transcript.KindSystem, fmt.Sprintf("attempt %d starts: repository %s, branch %s from %s, agent %s, image %s",
-		task.Attempts, repo.Name, branch, base, agent.Name, agent.Image))
+	var where []string
+	for i, rp := range repos {
+		where = append(where, fmt.Sprintf("%s from %s", rp.Name, bases[i]))
+	}
+	log.Add(transcript.KindSystem, fmt.Sprintf("attempt %d starts: branch %s in %s, agent %s, image %s",
+		task.Attempts, branch, strings.Join(where, ", "), agent.Name, agent.Image))
+	for _, sub := range subs {
+		log.Add(transcript.KindSystem, fmt.Sprintf("submodule %s is served from the store repository %s", sub.URL, sub.Repo))
+	}
 
-	result, infra := r.execute(ctx, task, agent, base, branch, log)
+	result, infra := r.execute(ctx, task, agent, repos, subs, base, branch, log)
 	r.setRunning(0, nil)
-	return r.finish(ctx, task, base, result, infra, log)
+	return r.finish(ctx, task, bases, result, infra, log)
+}
+
+// bases returns the branch each repository of the workspace starts from. The base of the task applies to its first repository. Each other repository starts from its own base.
+func (r *Runner) bases(ctx context.Context, task queue.Task, repos []config.Repo) ([]string, error) {
+	out := make([]string, len(repos))
+	for i, rp := range repos {
+		if i == 0 && task.Base != "" {
+			out[i] = task.Base
+			continue
+		}
+		base, err := r.Git.BaseBranch(ctx, rp)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = base
+	}
+	return out, nil
 }
 
 // stopper asks a run to end, one time, and keeps the reason.
@@ -156,7 +187,7 @@ func (s *stopper) why() string {
 }
 
 // execute runs the sandbox of one task and reads how it ended. infra is set when the sandbox never ran.
-func (r *Runner) execute(ctx context.Context, task queue.Task, agent config.Agent, base, branch string, log *transcript.Log) (result queue.Result, infra error) {
+func (r *Runner) execute(ctx context.Context, task queue.Task, agent config.Agent, repos []config.Repo, subs []gitstore.Submodule, base, branch string, log *transcript.Log) (result queue.Result, infra error) {
 	limits := r.Cfg.Limits
 	llm := llmproxy.New(r.Cfg.Providers, limits, func(e transcript.Event) {
 		if _, err := log.Append(e); err != nil {
@@ -167,12 +198,19 @@ func (r *Runner) execute(ctx context.Context, task queue.Task, agent config.Agen
 	if strings.HasPrefix(base, config.BranchPrefix) {
 		visible = append(visible, base)
 	}
+	workspace := task.Workspace()
+	read := slices.Clone(workspace)
+	for _, sub := range subs {
+		if !slices.Contains(read, sub.Repo) {
+			read = append(read, sub.Repo)
+		}
+	}
 	gw := &gateway.Gateway{
-		Spec: r.spec(task, agent, base, branch),
+		Spec: r.spec(task, agent, repos, subs, base, branch),
 		Log:  log,
 		Git: r.Git.Handler(gitstore.Access{
-			Read:       append([]string{task.Repo}, task.ReadRepos...),
-			PushRepo:   task.Repo,
+			Read:       read,
+			PushRepos:  workspace,
 			PushBranch: branch,
 			Visible:    visible,
 		}),
@@ -270,7 +308,7 @@ func (r *Runner) execute(ctx context.Context, task queue.Task, agent config.Agen
 }
 
 // finish stores how the run ended, and runs the hooks.
-func (r *Runner) finish(ctx context.Context, task queue.Task, base string, result queue.Result, infra error, log *transcript.Log) error {
+func (r *Runner) finish(ctx context.Context, task queue.Task, bases []string, result queue.Result, infra error, log *transcript.Log) error {
 	requeue := func(note string) error {
 		_, err := r.Store.Update(task.ID, func(t *queue.Task) error {
 			t.Status = queue.StatusQueued
@@ -294,14 +332,20 @@ func (r *Runner) finish(ctx context.Context, task queue.Task, base string, resul
 	// The context of the daemon can be over here, and the result must still be stored.
 	gitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
-	if head, ok, err := r.Git.Head(gitCtx, task.Repo, task.Branch); err == nil && ok {
-		result.Head = head
+	for i, name := range task.Workspace() {
+		branch := queue.BranchResult{Repo: name, Base: bases[i]}
+		if head, ok, err := r.Git.Head(gitCtx, name, task.Branch); err == nil && ok {
+			branch.Head = head
+		}
+		if commits, err := r.Git.Ahead(gitCtx, name, bases[i], task.Branch); err == nil {
+			branch.Commits = commits
+		} else {
+			log.Add(transcript.KindError, fmt.Sprintf("cannot count the commits of the branch in %s: %v", name, err))
+		}
+		result.Branches = append(result.Branches, branch)
+		result.Commits += branch.Commits
 	}
-	if commits, err := r.Git.Ahead(gitCtx, task.Repo, base, task.Branch); err == nil {
-		result.Commits = commits
-	} else {
-		log.Add(transcript.KindError, "cannot count the commits of the branch: "+err.Error())
-	}
+	result.Head = result.Branches[0].Head
 
 	status := queue.StatusFailed
 	switch result.Outcome {
@@ -322,7 +366,11 @@ func (r *Runner) finish(ctx context.Context, task queue.Task, base string, resul
 	if err != nil {
 		return err
 	}
-	log.Add(transcript.KindSystem, fmt.Sprintf("the run ended: %s, %d commits on %s. %s", result.Outcome, result.Commits, task.Branch, result.Detail))
+	var counts []string
+	for _, b := range result.Branches {
+		counts = append(counts, fmt.Sprintf("%d in %s", b.Commits, b.Repo))
+	}
+	log.Add(transcript.KindSystem, fmt.Sprintf("the run ended: %s, %d commits on %s (%s). %s", result.Outcome, result.Commits, task.Branch, strings.Join(counts, ", "), result.Detail))
 	r.hooks(gitCtx, done, log)
 	return nil
 }

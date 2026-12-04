@@ -46,7 +46,7 @@ func TestParseFullDocument(t *testing.T) {
 	assert.Equal(t, "http://127.0.0.1:8080", cfg.Providers[1].Upstream)
 
 	assert.Equal(t, []Repo{
-		{Name: "api-cli", Upstream: "https://github.com/wow-look-at-my/api-cli.git", Base: "master"},
+		{Name: "api-cli", Upstream: "https://github.com/wow-look-at-my/api-cli.git", Base: "master", Depth: 50},
 		{Name: "scratch"},
 	}, cfg.Repos)
 
@@ -187,6 +187,9 @@ func TestParseErrors(t *testing.T) {
 		{"duplicate provider", doc(agent + `<provider name="p" upstream="https://x"/><provider name="p" upstream="https://y"/>`), "appears more than once"},
 		{"repo unknown attribute", doc(agent + `<repo name="r" url="x"/>`), `unknown attribute "url"`},
 		{"repo bad name", doc(agent + `<repo name="a/b"/>`), "must start with a letter or a digit"},
+		{"repo mirror name", doc(agent + `<repo name="sub-x"/>`), "kept for the mirrors of submodules"},
+		{"repo bad depth", doc(agent + `<repo name="r" depth="-1"/>`), "must be a whole number of commits"},
+		{"repo word depth", doc(agent + `<repo name="r" depth="all"/>`), "must be a whole number of commits"},
 		{"secret in repo", doc(agent + `<repo name="r" upstream="https://${env:TOKEN}@host/r.git"/>`), "is not expanded here"},
 		{"bad wall", doc(agent + `<limits wall="soon"/>`), "is not a duration"},
 		{"negative wall", doc(agent + `<limits wall="-1m"/>`), "must not be negative"},

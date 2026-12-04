@@ -80,13 +80,15 @@ func Run(ctx context.Context, o Options) error {
 	// The last steps run after a stop request too, so they get a context of their own.
 	final, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
-	repoDir := filepath.Join(spec.Workdir, spec.Repo)
-	salvaged, err := s.salvage(final, repoDir, spec.Branch)
-	report.Salvaged = salvaged
-	if err != nil {
-		s.note(final, transcript.KindError, err.Error())
-		if report.Error == "" {
-			report.Error = err.Error()
+	for _, c := range spec.Checkouts {
+		salvaged, err := s.salvage(final, filepath.Join(spec.Workdir, c.Repo), spec.Branch)
+		report.Salvaged = report.Salvaged || salvaged
+		if err != nil {
+			err = fmt.Errorf("repository %s: %w", c.Repo, err)
+			s.note(final, transcript.KindError, err.Error())
+			if report.Error == "" {
+				report.Error = err.Error()
+			}
 		}
 	}
 	if _, err := call(final, s.http, http.MethodPost, s.base+"/report", report, nil); err != nil {
@@ -192,7 +194,7 @@ func (s *session) prepare(ctx context.Context, spec gateway.Spec) (map[string]st
 	files := map[string]string{
 		filepath.Join(s.home, "prompt.md"):   expand(spec.Prompt, vars),
 		filepath.Join(s.home, "continue.md"): expand(spec.Continue, vars),
-		gitconfig:                            "[user]\n\tname = " + agentName + "\n\temail = " + agentEmail + "\n[safe]\n\tdirectory = *\n[push]\n\tautoSetupRemote = true\n",
+		gitconfig:                            gitConfig(s.base, spec.Rewrites),
 	}
 	for _, f := range spec.Files {
 		files[expand(f.Path, vars)] = expand(f.Content, vars)
@@ -236,21 +238,111 @@ func (s *session) prepare(ctx context.Context, spec gateway.Spec) (map[string]st
 	if err := os.MkdirAll(spec.Workdir, 0o755); err != nil {
 		return nil, fmt.Errorf("the work directory %s: %w", spec.Workdir, err)
 	}
-	if _, err := s.git(ctx, spec.Workdir, "clone", "--quiet", "--branch", spec.Branch, s.base+"/git/"+spec.Repo+".git", repoDir); err != nil {
-		return nil, err
-	}
-	// The checkout carries the identity itself. An agent can run git with an environment that lacks GIT_CONFIG_GLOBAL.
-	for _, setting := range [][2]string{{"user.name", agentName}, {"user.email", agentEmail}, {"push.autoSetupRemote", "true"}} {
-		if _, err := s.git(ctx, repoDir, "config", setting[0], setting[1]); err != nil {
-			return nil, err
-		}
-	}
-	for _, name := range spec.ReadRepos {
-		if _, err := s.git(ctx, spec.Workdir, "clone", "--quiet", s.base+"/git/"+name+".git", filepath.Join(spec.Workdir, name)); err != nil {
+	for _, c := range spec.Checkouts {
+		if err := s.checkout(ctx, spec, c); err != nil {
 			return nil, err
 		}
 	}
 	return vars, nil
+}
+
+// gitConfig is the global git config of the sandbox. Each rewrite rule leads an outside URL to the gateway, so a submodule URL and the origin of a checkout work with no network.
+func gitConfig(gateway string, rewrites []gateway.Rewrite) string {
+	var b strings.Builder
+	b.WriteString("[user]\n\tname = " + agentName + "\n\temail = " + agentEmail + "\n[safe]\n\tdirectory = *\n[push]\n\tautoSetupRemote = true\n")
+	byRepo := map[string][]string{}
+	var order []string
+	for _, rw := range rewrites {
+		if _, ok := byRepo[rw.Repo]; !ok {
+			order = append(order, rw.Repo)
+		}
+		byRepo[rw.Repo] = append(byRepo[rw.Repo], rw.URL)
+	}
+	for _, repo := range order {
+		b.WriteString("[url " + strconv.Quote(gateway+"/git/"+repo+".git") + "]\n")
+		for _, url := range byRepo[repo] {
+			b.WriteString("\tinsteadOf = " + strconv.Quote(url) + "\n")
+		}
+	}
+	return b.String()
+}
+
+// checkout clones one repository of the workspace on the task branch, with its submodules.
+//
+// The clone reads the gateway path. A clone of an upstream that is a local path would skip the rewrite rules when that path exists. The origin then becomes the upstream, so relative submodule URLs resolve as they do outside.
+func (s *session) checkout(ctx context.Context, spec gateway.Spec, c gateway.Checkout) error {
+	dir := filepath.Join(spec.Workdir, c.Repo)
+	args := []string{"clone", "--quiet", "--branch", spec.Branch}
+	if c.Depth > 0 {
+		args = append(args, "--depth", strconv.Itoa(c.Depth))
+	}
+	if _, err := s.git(ctx, spec.Workdir, append(args, s.base+"/git/"+c.Repo+".git", dir)...); err != nil {
+		return err
+	}
+	// The checkout carries the identity itself. An agent can run git with an environment that lacks GIT_CONFIG_GLOBAL.
+	settings := [][2]string{{"user.name", agentName}, {"user.email", agentEmail}, {"push.autoSetupRemote", "true"}}
+	if c.URL != "" {
+		settings = append(settings, [2]string{"remote.origin.url", c.URL})
+	}
+	for _, setting := range settings {
+		if _, err := s.git(ctx, dir, "config", setting[0], setting[1]); err != nil {
+			return err
+		}
+	}
+	targets := map[string]string{}
+	for _, rw := range spec.Rewrites {
+		targets[rw.URL] = s.base + "/git/" + rw.Repo + ".git"
+	}
+	return s.submodules(ctx, dir, targets)
+}
+
+// submodules checks out the submodules of one checkout, and then theirs. Each submodule clones from the gateway path of its store repository. Its origin then becomes the URL that git resolved, so a submodule inside it resolves as it does outside.
+//
+// The submodules keep their whole history, also in a shallow checkout. A shallow fetch of a submodule asks for a commit by id, and the store refuses that.
+func (s *session) submodules(ctx context.Context, dir string, targets map[string]string) error {
+	if _, err := os.Stat(filepath.Join(dir, ".gitmodules")); err != nil {
+		return nil
+	}
+	paths, err := s.git(ctx, dir, "config", "--file", ".gitmodules", "--get-regexp", `^submodule\..*\.path$`)
+	if err != nil {
+		return nil
+	}
+	if _, err := s.git(ctx, dir, "submodule", "init"); err != nil {
+		return err
+	}
+	type module struct{ path, url string }
+	var modules []module
+	for line := range strings.SplitSeq(paths, "\n") {
+		key, path, ok := strings.Cut(line, " ")
+		if !ok {
+			continue
+		}
+		name := strings.TrimSuffix(strings.TrimPrefix(key, "submodule."), ".path")
+		url, err := s.git(ctx, dir, "config", "--local", "submodule."+name+".url")
+		if err != nil {
+			return err
+		}
+		target, ok := targets[url]
+		if !ok {
+			return fmt.Errorf("the submodule %s of %s has the url %s, and the store serves no repository for it", name, dir, url)
+		}
+		if _, err := s.git(ctx, dir, "config", "submodule."+name+".url", target); err != nil {
+			return err
+		}
+		modules = append(modules, module{path: filepath.Join(dir, path), url: url})
+	}
+	if _, err := s.git(ctx, dir, "submodule", "--quiet", "update"); err != nil {
+		return err
+	}
+	for _, m := range modules {
+		if _, err := s.git(ctx, m.path, "config", "remote.origin.url", m.url); err != nil {
+			return err
+		}
+		if err := s.submodules(ctx, m.path, targets); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // agent runs one iteration and returns the exit code of the agent.

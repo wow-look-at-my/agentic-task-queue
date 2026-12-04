@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -226,12 +227,22 @@ func (l loader) providers(root *node, cfg *Config) error {
 
 func repos(root *node, cfg *Config) error {
 	for _, n := range root.all("repo") {
-		if err := n.check([]string{"name", "upstream", "base"}, nil); err != nil {
+		if err := n.check([]string{"name", "upstream", "base", "depth"}, nil); err != nil {
 			return err
 		}
 		r := Repo{Name: n.value("name", ""), Upstream: n.value("upstream", ""), Base: n.value("base", "")}
 		if err := plain(n, r.Upstream); err != nil {
 			return err
+		}
+		if strings.HasPrefix(r.Name, MirrorPrefix) {
+			return fmt.Errorf("%s: a name that starts with %q is kept for the mirrors of submodules", n, MirrorPrefix)
+		}
+		if raw := n.value("depth", ""); raw != "" {
+			depth, err := strconv.Atoi(raw)
+			if err != nil || depth < 0 {
+				return fmt.Errorf("%s: depth=%q must be a whole number of commits, 0 or more", n, raw)
+			}
+			r.Depth = depth
 		}
 		cfg.Repos = append(cfg.Repos, r)
 	}

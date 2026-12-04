@@ -13,7 +13,7 @@
 		<header name="X-Extra"> plain </header>
 	</provider>
 	<provider name="local" upstream="http://127.0.0.1:8080"/>
-	<repo name="api-cli" upstream="https://github.com/wow-look-at-my/api-cli.git" base="master"/>
+	<repo name="api-cli" upstream="https://github.com/wow-look-at-my/api-cli.git" base="master" depth="50"/>
 	<repo name="scratch"/>
 	<agent name="slh" image="atq-agent:latest" default="true" platform="linux/amd64" workdir="/src">
 		<env name="FOO"> bar </env>

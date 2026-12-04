@@ -15,13 +15,13 @@ import (
 
 // taskInput is the body of an add or an edit. A field that is absent stays as it is.
 type taskInput struct {
-	Title     *string   `json:"title"`
-	Body      *string   `json:"body"`
-	Repo      *string   `json:"repo"`
-	Base      *string   `json:"base"`
-	ReadRepos *[]string `json:"read_repos"`
-	Agent     *string   `json:"agent"`
-	Priority  *int      `json:"priority"`
+	Title    *string   `json:"title"`
+	Body     *string   `json:"body"`
+	Repo     *string   `json:"repo"`
+	Base     *string   `json:"base"`
+	Repos    *[]string `json:"repos"`
+	Agent    *string   `json:"agent"`
+	Priority *int      `json:"priority"`
 	// Hold keeps the task in the queue, and the runner skips it.
 	Hold *bool `json:"hold"`
 }
@@ -40,8 +40,8 @@ func (in taskInput) apply(t *queue.Task) {
 	if in.Base != nil {
 		t.Base = strings.TrimSpace(*in.Base)
 	}
-	if in.ReadRepos != nil {
-		t.ReadRepos = *in.ReadRepos
+	if in.Repos != nil {
+		t.Repos = *in.Repos
 	}
 	if in.Agent != nil {
 		t.Agent = strings.TrimSpace(*in.Agent)
@@ -55,7 +55,7 @@ func (in taskInput) apply(t *queue.Task) {
 			t.Status = queue.StatusHeld
 		}
 	}
-	t.ReadRepos = workspace(t.Repo, t.ReadRepos)
+	t.Repos = workspace(t.Repo, t.Repos)
 }
 
 // workspace removes blanks, repeats and the task repository from the extra repositories. The shim clones each name into its own directory, so a repeat fails the run.
@@ -82,7 +82,7 @@ func (s *Server) check(t queue.Task) error {
 	if _, ok := s.Cfg.Agent(t.Agent); !ok {
 		return fail(http.StatusBadRequest, fmt.Sprintf("the agent %q is not in the configuration", t.Agent))
 	}
-	for _, name := range t.ReadRepos {
+	for _, name := range t.Repos {
 		if _, ok := s.Cfg.Repo(name); !ok {
 			return fail(http.StatusBadRequest, fmt.Sprintf("the repository %q is not in the configuration", name))
 		}
@@ -205,12 +205,14 @@ func (s *Server) retry(r *http.Request) (any, error) {
 		return nil, fail(http.StatusConflict, fmt.Sprintf("task %d is %s; only an ended task can run again", id, task.Status))
 	}
 	if in.Reset && task.Branch != "" {
-		base, err := s.base(r, task)
+		bases, err := s.bases(r, task)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := s.Git.EnsureBranch(r.Context(), task.Repo, task.Branch, base, true); err != nil {
-			return nil, err
+		for i, name := range task.Workspace() {
+			if _, err := s.Git.EnsureBranch(r.Context(), name, task.Branch, bases[i], true); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return s.Store.Update(id, func(t *queue.Task) error {
@@ -242,19 +244,28 @@ func (s *Server) move(top bool) func(*http.Request) (any, error) {
 	}
 }
 
-// base returns the branch a task starts from.
-func (s *Server) base(r *http.Request, task queue.Task) (string, error) {
-	if task.Base != "" {
-		return task.Base, nil
+// bases returns the branch each repository of the workspace starts from. The base of the task applies to its first repository.
+func (s *Server) bases(r *http.Request, task queue.Task) ([]string, error) {
+	var out []string
+	for i, name := range task.Workspace() {
+		if i == 0 && task.Base != "" {
+			out = append(out, task.Base)
+			continue
+		}
+		repo, ok := s.Cfg.Repo(name)
+		if !ok {
+			return nil, fail(http.StatusConflict, fmt.Sprintf("the repository %q is not in the configuration", name))
+		}
+		base, err := s.Git.BaseBranch(r.Context(), repo)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, base)
 	}
-	repo, ok := s.Cfg.Repo(task.Repo)
-	if !ok {
-		return "", fail(http.StatusConflict, fmt.Sprintf("the repository %q is not in the configuration", task.Repo))
-	}
-	return s.Git.BaseBranch(r.Context(), repo)
+	return out, nil
 }
 
-// reviewView tells a person how to look at the work of a task.
+// reviewView tells a person how to look at the work of a task in one repository.
 type reviewView struct {
 	Repo   string `json:"repo"`
 	Branch string `json:"branch"`
@@ -278,20 +289,28 @@ func (s *Server) review(r *http.Request) (any, error) {
 	if task.Branch == "" {
 		return nil, fail(http.StatusConflict, fmt.Sprintf("task %d has no branch yet; it has not run", id))
 	}
-	base, err := s.base(r, task)
+	bases, err := s.bases(r, task)
 	if err != nil {
 		return nil, err
 	}
-	changes, err := s.Git.Review(r.Context(), task.Repo, base, task.Branch)
-	if err != nil {
-		return nil, err
+	var views []reviewView
+	for i, name := range task.Workspace() {
+		// A repository that joined the workspace after the last run has no task branch yet.
+		if _, ok, err := s.Git.Head(r.Context(), name, task.Branch); err != nil || !ok {
+			continue
+		}
+		changes, err := s.Git.Review(r.Context(), name, bases[i], task.Branch)
+		if err != nil {
+			return nil, err
+		}
+		views = append(views, reviewView{
+			Repo:    name,
+			Branch:  task.Branch,
+			Base:    bases[i],
+			Changes: changes,
+			Store:   s.Git.Path(name),
+			Fetch:   fmt.Sprintf("git fetch http://%s/git/%s.git %s", r.Host, name, task.Branch),
+		})
 	}
-	return reviewView{
-		Repo:    task.Repo,
-		Branch:  task.Branch,
-		Base:    base,
-		Changes: changes,
-		Store:   s.Git.Path(task.Repo),
-		Fetch:   fmt.Sprintf("git fetch http://%s/git/%s.git %s", r.Host, task.Repo, task.Branch),
-	}, nil
+	return views, nil
 }

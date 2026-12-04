@@ -111,7 +111,7 @@ func (s *Store) snapshot() fileData {
 }
 
 func clone(t Task) Task {
-	t.ReadRepos = slices.Clone(t.ReadRepos)
+	t.Repos = slices.Clone(t.Repos)
 	if t.Started != nil {
 		v := *t.Started
 		t.Started = &v
@@ -122,6 +122,7 @@ func clone(t Task) Task {
 	}
 	if t.Result != nil {
 		v := *t.Result
+		v.Branches = slices.Clone(v.Branches)
 		t.Result = &v
 	}
 	return t

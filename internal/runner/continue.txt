@@ -2,7 +2,7 @@ You stopped, but you ran neither task-done nor task-giveup. The task is not fini
 
 Continue the work on task {{.ID}}: {{.Title}}
 
-The repository is at `{{.Workdir}}/{{.Repo}}`, on the branch `{{.Branch}}`. Look at `git status` and `git log` to see what is already done.
+The repository is at `{{.Workdir}}/{{.Repo}}`, on the branch `{{.Branch}}`.{{range .Repos}} The repository `{{.}}` is at `{{$.Workdir}}/{{.}}`, on the same branch.{{end}} Look at `git status` and `git log` to see what is already done.
 
 - When the task is complete: commit, run `git push`, then run: ${ATQ_HOME}/bin/task-done "what you changed and how you checked it"
 - If you cannot complete the task: push the partial work that is useful, then run: ${ATQ_HOME}/bin/task-giveup "why you cannot complete it, and what you tried"
