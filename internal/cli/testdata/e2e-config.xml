@@ -20,6 +20,8 @@
 			set -e
 			echo "INTERFACES: $(ls /sys/class/net | tr '\n' ' ')"
 			if wget -q -T 3 -O /dev/null http://1.1.1.1/ 2>/dev/null; then echo "NETWORK: reachable"; else echo "NETWORK: none"; fi
+			if wget -q -T 3 -O /dev/null "http://@LISTEN@/api/status" 2>/dev/null; then echo "DAEMON-API: reachable"; else echo "DAEMON-API: none"; fi
+			if wget -q -T 3 -O /dev/null "@LLM@/" 2>/dev/null; then echo "MODEL-DIRECT: reachable"; else echo "MODEL-DIRECT: none"; fi
 			echo "KEY-IN-SANDBOX: $(env | grep -c e2e-real-key || true)"
 			echo "MODEL: $(wget -q -O - --header 'Content-Type: application/json' --header 'Authorization: Bearer placeholder' --post-file /opt/question.json "$ATQ_GATEWAY/llm/fake/v1/chat/completions")"
 			echo "fixed by the agent" > fix.txt

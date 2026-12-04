@@ -209,6 +209,12 @@ func TestParseErrors(t *testing.T) {
 		{"sandbox unset variable", doc(agent + `<sandbox shim-binary="${env:NOPE}"/>`), "NOPE is not set"},
 		{"docker-arg attribute", doc(agent + `<sandbox><docker-arg x="1">a</docker-arg></sandbox>`), `unknown attribute "x"`},
 		{"secret in docker-arg", doc(agent + `<sandbox><docker-arg>-e=K=${env:K}</docker-arg></sandbox>`), "is not expanded here"},
+		{"network in docker-arg", doc(agent + `<sandbox><docker-arg>--network=host</docker-arg></sandbox>`), "changes the network of the sandbox"},
+		{"network as two docker-args", doc(agent + `<sandbox><docker-arg>--network</docker-arg><docker-arg>bridge</docker-arg></sandbox>`), "changes the network of the sandbox"},
+		{"net in docker-arg", doc(agent + `<sandbox><docker-arg> --net=host </docker-arg></sandbox>`), "changes the network of the sandbox"},
+		{"file secret in run", doc(`<agent name="a" image="img"><run>echo ${file:/etc/key}</run></agent>`), "${file:...} is not expanded here"},
+		{"file secret missing", doc(agent + `<api token="${file:/nonexistent/atq-key}"/>`), "${file:/nonexistent/atq-key}: open"},
+		{"file secret relative", doc(agent + `<api token="${file:key}"/>`), "must be an absolute path, or start with ~/"},
 		{"egress bad host", doc(agent + `<egress><allow host="https://x.org"/></egress>`), "must be a lower-case host name"},
 		{"egress upper case", doc(agent + `<egress><allow host="X.org"/></egress>`), "must be a lower-case host name"},
 		{"egress with port", doc(agent + `<egress><allow host="x.org:443"/></egress>`), "must be a lower-case host name"},
@@ -236,6 +242,24 @@ func TestParseErrors(t *testing.T) {
 			require.ErrorContains(t, err, c.want)
 		})
 	}
+}
+
+func TestSecretFromAFile(t *testing.T) {
+	home := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(home, "key"), []byte("  sk-file\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(home, "empty"), []byte("\n"), 0o600))
+	header := func(value string) string {
+		return doc(`<agent name="a" image="img"><run>go</run></agent><provider name="p" upstream="https://x"><header name="Authorization">` + value + `</header></provider>`)
+	}
+	for _, ref := range []string{"${file:~/key}", "${file:" + filepath.Join(home, "key") + "}"} {
+		cfg, err := Parse([]byte(header("Bearer "+ref)), env(map[string]string{"HOME": home}))
+		require.NoError(t, err, ref)
+		assert.Equal(t, "Bearer sk-file", cfg.Providers[0].Headers[0].Value, ref)
+	}
+	_, err := Parse([]byte(header("${file:~/empty}")), env(map[string]string{"HOME": home}))
+	require.ErrorContains(t, err, "the file is empty")
+	_, err = Parse([]byte(header("${file:~/key}")), env(nil))
+	require.ErrorContains(t, err, "HOME is not set")
 }
 
 func TestFilePathPlaceholders(t *testing.T) {

@@ -65,13 +65,19 @@ The values in this block are the defaults, where an element has one.
 
 ## Placeholders
 
-`${env:NAME}` reads the environment of the daemon. A variable that is not set is an error. The parser fills it only in these places:
+`${env:NAME}` reads the environment of the daemon. A variable that is not set is an error.
+
+`${file:PATH}` reads a file on the host, without the white space around its content. The path is absolute, or starts with `~/`. A file that is missing or empty is an error. A service then needs no second copy of a key in `~/.config/environment.d`.
+
+The parser fills both only in these places:
 
 ```text
-<state dir>   <api listen token>   <sandbox docker shim-binary>   <provider><header>
+<state dir>   <api token>   <sandbox shim-binary>   <provider><header>
 ```
 
-Everything in `<agent>` goes into the sandbox, so `${env:...}` there is an error, and a host secret cannot leak that way.
+Everything in `<agent>` goes into the sandbox, so `${env:...}` and `${file:...}` there are errors, and a host secret cannot leak that way.
+
+A `<docker-arg>` that is `--network` or `--net` is an error. The sandbox always has no network.
 
 ```text
 ${ATQ_GATEWAY}      base URL of the daemon, as the sandbox sees it

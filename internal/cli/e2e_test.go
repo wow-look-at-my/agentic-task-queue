@@ -154,6 +154,9 @@ func TestTaskRunsInARealContainer(t *testing.T) {
 	// The sandbox had the loopback interface and nothing else.
 	assert.Contains(t, text, "agent: INTERFACES: lo \n")
 	assert.Contains(t, text, "agent: NETWORK: none")
+	// The API of the daemon and the model API answer on the host. The sandbox reaches neither directly.
+	assert.Contains(t, text, "agent: DAEMON-API: none")
+	assert.Contains(t, text, "agent: MODEL-DIRECT: none")
 	// The credential stayed on the host. The model API still got it.
 	assert.Contains(t, text, "agent: KEY-IN-SANDBOX: 0")
 	mu.Lock()

@@ -40,10 +40,10 @@ curl -fsSL https://apt.pazer.build/agentic-task-queue/install.sh | sudo sh
 sudo apt-get install agentic-task-queue
 ```
 
-Build the default agent image. It holds [slh](https://github.com/wow-look-at-my/simple-llm-harness), which is a private package. The build takes a read token:
+Build the default agent image. It holds [slh](https://github.com/wow-look-at-my/simple-llm-harness), which is a private package. The build takes a buildhost read token. `env=` names the variable of your shell that holds it:
 
 ```bash
-docker build --secret id=buildhost_token,env=BUILDHOST_READ_TOKEN -t atq-agent-slh images/agent-slh
+docker build --secret id=buildhost_token,env=BUILDHOST_TOKEN -t atq-agent-slh images/agent-slh
 ```
 
 Write a config from the example:
@@ -64,6 +64,8 @@ systemctl --user daemon-reload
 systemctl --user restart agentic-task-queue
 journalctl --user -u agentic-task-queue -f
 ```
+
+A key that is already in a file needs no second copy. Write `${file:~/path/to/key}` in the config in place of `${env:NAME}`.
 
 On macOS, `brew services start pazer/build/agentic-task-queue` does the same. You can also run `agentic-task-queue serve` yourself.
 

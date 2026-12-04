@@ -84,6 +84,10 @@ func TestAgentWithAnEmptyToolEnvironment(t *testing.T) {
 	require.Equal(t, queue.StatusDone, got.Status, w.transcript(task.ID))
 	assert.Equal(t, "fixed with an empty environment", got.Result.Summary)
 	assert.Equal(t, 1, got.Result.Commits)
+	text := w.transcript(task.ID)
+	assert.Contains(t, text, "agent: PUSH-URL: http://127.0.0.1:", "the checkout leads its origin to the gateway with no global git config")
+	assert.NotContains(t, text, "the shim pushed commits", "the push of the agent reached the store")
+	assert.Empty(t, git(t, w.cfg.Repos[0].Upstream, "branch", "--list", "atq/*"), "the upstream gets no push")
 	assert.Equal(t, "atq agent <atq-agent@localhost>", git(t, w.git.Path("app"), "log", "-1", "--format=%an <%ae>", got.Branch))
 }
 
@@ -245,6 +249,7 @@ func TestWorkspaceOfReposWithSubmodules(t *testing.T) {
 	assert.Contains(t, text, "agent: DEEP: hello", "a submodule inside a submodule is checked out")
 	assert.Contains(t, text, "agent: ORIGIN-IS-UPSTREAM: 1")
 	assert.Contains(t, text, "agent: ORIGIN-LEADS-TO-GATEWAY: 1", "a rewrite rule leads the upstream URL to the gateway")
+	assert.Contains(t, text, "agent: SUBMODULE-LEADS-TO-GATEWAY: 1", "a submodule carries the rewrite rules in its own config")
 	assert.Contains(t, text, "agent: LIB-BRANCH: "+got.Branch)
 	assert.Contains(t, text, "system: submodule "+tool+" is served from the store repository sub-")
 	assert.Contains(t, text, "the shim committed work the agent left uncommitted in lib")
