@@ -8,6 +8,7 @@ exec env -i ${GO_TEST_UNIT:+GO_TEST_UNIT="$GO_TEST_UNIT"} /bin/sh -c '
 	echo "fixed" > fix.txt
 	git add -A
 	git commit --quiet -m "fix the bug"
+	echo "PUSH-URL: $(git remote get-url --push origin)"
 	git push --quiet
 	"$0" "fixed with an empty environment"
 ' "$finish"

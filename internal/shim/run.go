@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -279,21 +281,39 @@ func (s *session) checkout(ctx context.Context, spec gateway.Spec, c gateway.Che
 	if _, err := s.git(ctx, spec.Workdir, append(args, s.base+"/git/"+c.Repo+".git", dir)...); err != nil {
 		return err
 	}
-	// The checkout carries the identity itself. An agent can run git with an environment that lacks GIT_CONFIG_GLOBAL.
-	settings := [][2]string{{"user.name", agentName}, {"user.email", agentEmail}, {"push.autoSetupRemote", "true"}}
-	if c.URL != "" {
-		settings = append(settings, [2]string{"remote.origin.url", c.URL})
-	}
-	for _, setting := range settings {
-		if _, err := s.git(ctx, dir, "config", setting[0], setting[1]); err != nil {
-			return err
-		}
-	}
 	targets := map[string]string{}
 	for _, rw := range spec.Rewrites {
 		targets[rw.URL] = s.base + "/git/" + rw.Repo + ".git"
 	}
+	if err := s.localConfig(ctx, dir, targets); err != nil {
+		return err
+	}
+	if c.URL != "" {
+		if _, err := s.git(ctx, dir, "config", "remote.origin.url", c.URL); err != nil {
+			return err
+		}
+	}
 	return s.submodules(ctx, dir, targets)
+}
+
+// localConfig writes the identity and the rewrite rules into the config of one repository.
+//
+// An agent can run git with an environment that lacks GIT_CONFIG_GLOBAL. Without these rules, that git reads the origin as the real upstream.
+func (s *session) localConfig(ctx context.Context, dir string, targets map[string]string) error {
+	settings := [][]string{
+		{"user.name", agentName},
+		{"user.email", agentEmail},
+		{"push.autoSetupRemote", "true"},
+	}
+	for _, url := range slices.Sorted(maps.Keys(targets)) {
+		settings = append(settings, []string{"--add", "url." + targets[url] + ".insteadOf", url})
+	}
+	for _, setting := range settings {
+		if _, err := s.git(ctx, dir, append([]string{"config"}, setting...)...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // submodules checks out the submodules of one checkout, and then theirs. Each submodule clones from the gateway path of its store repository. Its origin then becomes the URL that git resolved, so a submodule inside it resolves as it does outside.
@@ -335,6 +355,9 @@ func (s *session) submodules(ctx context.Context, dir string, targets map[string
 		return err
 	}
 	for _, m := range modules {
+		if err := s.localConfig(ctx, m.path, targets); err != nil {
+			return err
+		}
 		if _, err := s.git(ctx, m.path, "config", "remote.origin.url", m.url); err != nil {
 			return err
 		}

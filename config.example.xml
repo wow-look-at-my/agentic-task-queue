@@ -3,7 +3,7 @@
 	A starting point for agentic-task-queue. Copy it to ~/.config/agentic-task-queue/config.xml and change it.
 	Check it with: agentic-task-queue check-config
 
-	Only <state>, <api>, <sandbox> and a provider <header> read the host environment, with ${env:NAME}.
+	Only <state>, <api>, <sandbox> and a provider <header> read the host: ${env:NAME} is a variable, and ${file:PATH} is the content of a file.
 	Everything inside <agent> reaches the sandbox, so a host secret cannot be put there.
 -->
 <atq>
@@ -16,7 +16,7 @@
 	<!-- What ends one run. iterations counts how often the agent is started again after it stops with no declaration. -->
 	<limits wall="60m" iterations="5" llm-requests="400" tokens="0"/>
 
-	<!-- More arguments for docker create. The daemon always adds the option that removes the network. -->
+	<!-- More arguments for docker create. The daemon always adds the option that removes the network, and refuses an argument that names one. -->
 	<sandbox>
 		<docker-arg>--memory=4g</docker-arg>
 		<docker-arg>--cpus=2</docker-arg>
@@ -25,7 +25,7 @@
 
 	<!--
 		A model API. The sandbox reaches it as ${ATQ_GATEWAY}/llm/deepseek/..., and the daemon puts the real key on each request.
-		The key stays in the environment of the daemon.
+		The key stays in the environment of the daemon. ${file:~/.config/deepseek/key} reads it from a file that you already have.
 	-->
 	<provider name="deepseek" upstream="https://api.deepseek.com">
 		<header name="Authorization">Bearer ${env:DEEPSEEK_API_KEY}</header>

@@ -13,7 +13,11 @@ import (
 	"time"
 )
 
-var envRef = regexp.MustCompile(`\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}`)
+var (
+	secretRef = regexp.MustCompile(`\$\{(?:env:([A-Za-z_][A-Za-z0-9_]*)|file:([^}]+))\}`)
+	// networkArg matches a docker argument that names the network of a container.
+	networkArg = regexp.MustCompile(`^--(network|net)(=|$)`)
+)
 
 // DefaultPath is the configuration file the daemon reads when no flag names one.
 func DefaultPath() string {
@@ -42,32 +46,65 @@ type loader struct {
 	getenv func(string) (string, bool)
 }
 
-// expand replaces each ${env:NAME} in a value that is allowed to hold host secrets.
+// expand fills each ${env:NAME} and ${file:PATH} in a value that is allowed to hold host secrets.
 func (l loader) expand(where *node, value string) (string, error) {
-	var missing string
-	out := envRef.ReplaceAllStringFunc(value, func(ref string) string {
-		name := envRef.FindStringSubmatch(ref)[1]
-		v, ok := l.getenv(name)
-		if !ok && missing == "" {
-			missing = name
+	var problem error
+	out := secretRef.ReplaceAllStringFunc(value, func(ref string) string {
+		m := secretRef.FindStringSubmatch(ref)
+		v, err := l.secret(m[1], m[2])
+		if err != nil && problem == nil {
+			problem = fmt.Errorf("%s: %w", where, err)
 		}
 		return v
 	})
-	if missing != "" {
-		return "", fmt.Errorf("%s: the environment variable %s is not set", where, missing)
+	if problem != nil {
+		return "", problem
 	}
 	return out, nil
 }
 
-// plain refuses ${env:...} in a value that can reach a sandbox, so a host secret cannot leak by accident.
+// secret reads the variable when name is set, and the file at path otherwise. A file gives its content without the white space around it.
+func (l loader) secret(name, path string) (string, error) {
+	if name != "" {
+		v, ok := l.getenv(name)
+		if !ok {
+			return "", fmt.Errorf("the environment variable %s is not set", name)
+		}
+		return v, nil
+	}
+	ref := "${file:" + path + "}"
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		home, _ := l.getenv("HOME")
+		if home == "" {
+			return "", fmt.Errorf("%s needs HOME, and HOME is not set", ref)
+		}
+		path = filepath.Join(home, rest)
+	}
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("%s must be an absolute path, or start with ~/", ref)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", ref, err)
+	}
+	v := strings.TrimSpace(string(data))
+	if v == "" {
+		return "", fmt.Errorf("%s: the file is empty", ref)
+	}
+	return v, nil
+}
+
+// plain refuses ${env:...} and ${file:...} in a value that can reach a sandbox, so a host secret cannot leak by accident.
 func plain(where *node, value string) error {
-	if strings.Contains(value, "${env:") {
-		return fmt.Errorf("%s: ${env:...} is not expanded here; only <state>, <api>, <sandbox> and a provider <header> read the host environment", where)
+	for _, kind := range []string{"env", "file"} {
+		if strings.Contains(value, "${"+kind+":") {
+			return fmt.Errorf("%s: ${%s:...} is not expanded here; only <state>, <api>, <sandbox> and a provider <header> read the host", where, kind)
+		}
 	}
 	return nil
 }
 
-// Parse checks one document. getenv supplies the values for ${env:NAME}.
+// Parse checks one document. getenv supplies the values for ${env:NAME}, and HOME for ${file:~/...}.
 func Parse(data []byte, getenv func(string) (string, bool)) (*Config, error) {
 	root, err := parseXML(data)
 	if err != nil {
@@ -161,7 +198,11 @@ func (l loader) sandbox(root *node, cfg *Config) error {
 		if err := plain(arg, arg.text); err != nil {
 			return err
 		}
-		cfg.Sandbox.DockerArgs = append(cfg.Sandbox.DockerArgs, strings.TrimSpace(arg.text))
+		value := strings.TrimSpace(arg.text)
+		if networkArg.MatchString(value) {
+			return fmt.Errorf("%s: %q changes the network of the sandbox; a sandbox always has no network, and <egress> lists the hosts it reaches", arg, value)
+		}
+		cfg.Sandbox.DockerArgs = append(cfg.Sandbox.DockerArgs, value)
 	}
 	return nil
 }
