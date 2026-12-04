@@ -252,44 +252,19 @@ type reviewView struct {
 	Fetch string `json:"fetch"`
 }
 
-// branched returns a task that has a branch, and the base of that branch.
-func (s *Server) branched(r *http.Request) (queue.Task, string, error) {
+func (s *Server) review(r *http.Request) (any, error) {
 	id, err := taskID(r)
 	if err != nil {
-		return queue.Task{}, "", err
+		return nil, err
 	}
 	task, ok := s.Store.Get(id)
 	if !ok {
-		return queue.Task{}, "", queue.ErrNotFound
+		return nil, queue.ErrNotFound
 	}
 	if task.Branch == "" {
-		return queue.Task{}, "", fail(http.StatusConflict, fmt.Sprintf("task %d has no branch yet; it has not run", id))
+		return nil, fail(http.StatusConflict, fmt.Sprintf("task %d has no branch yet; it has not run", id))
 	}
 	base, err := s.base(r, task)
-	return task, base, err
-}
-
-// diffView is the patch a task branch adds to its base.
-type diffView struct {
-	Base   string `json:"base"`
-	Branch string `json:"branch"`
-	Diff   string `json:"diff"`
-}
-
-func (s *Server) diff(r *http.Request) (any, error) {
-	task, base, err := s.branched(r)
-	if err != nil {
-		return nil, err
-	}
-	patch, err := s.Git.Diff(r.Context(), task.Repo, base, task.Branch)
-	if err != nil {
-		return nil, err
-	}
-	return diffView{Base: base, Branch: task.Branch, Diff: patch}, nil
-}
-
-func (s *Server) review(r *http.Request) (any, error) {
-	task, base, err := s.branched(r)
 	if err != nil {
 		return nil, err
 	}

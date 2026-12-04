@@ -281,13 +281,6 @@ func TestReviewRetryFromBaseAndGit(t *testing.T) {
 	assert.Equal(t, r.server.Git.Path("app"), review.Store)
 	assert.Equal(t, "git fetch "+r.url+"/git/app.git atq/1-fix-the-bug", review.Fetch)
 
-	var patch diffView
-	require.Equal(t, http.StatusOK, r.call(http.MethodGet, "/api/tasks/1/diff", "", &patch))
-	assert.Equal(t, "main", patch.Base)
-	assert.Equal(t, "atq/1-fix-the-bug", patch.Branch)
-	assert.Contains(t, patch.Diff, "+++ b/")
-	assert.NotContains(t, patch.Diff, "\x1b[", "the patch has no terminal colors")
-
 	// The person who reviews fetches the branch of the task over HTTP.
 	refs := git(t, "", "ls-remote", r.url+"/git/app.git")
 	assert.Contains(t, refs, head+"\trefs/heads/atq/1-fix-the-bug")
