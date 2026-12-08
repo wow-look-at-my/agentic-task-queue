@@ -417,7 +417,7 @@ func TestTokenGuardsTheAPIAndGit(t *testing.T) {
 	_ = resp.Body.Close()
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Contains(t, string(page), "<title>agentic-task-queue</title>")
-	for _, asset := range []string{"/app.js", "/app.css"} {
+	for _, asset := range []string{"/app.js", "/dom.js", "/transcript.js", "/app.css"} {
 		resp, err = http.Get(r.url + asset)
 		require.NoError(t, err)
 		_ = resp.Body.Close()

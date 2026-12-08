@@ -1,10 +1,15 @@
 // app.js holds fragment.
 
+import { element } from "./dom.js";
+import { createTranscript } from "./transcript.js";
+
 const $ = (selector) => document.querySelector(selector);
 const form = $("#task-form");
 const rows = $("#tasks tbody");
 const detail = $("#detail");
-const transcript = $("#transcript");
+const transcript = createTranscript($("#transcript"));
+$("#expand").addEventListener("click", () => transcript.setFolds(true));
+$("#collapse").addEventListener("click", () => transcript.setFolds(false));
 
 // A daemon that listens beyond this machine needs a token. It comes in the URL fragment one time.
 const fragment = new URLSearchParams(location.hash.slice(1));
@@ -35,15 +40,6 @@ let tasks = [];
 let selected = 0;
 let editing = 0;
 let stream = null;
-
-function element(tag, text, attributes = {}) {
-	const node = document.createElement(tag);
-	node.textContent = text ?? "";
-	for (const [name, value] of Object.entries(attributes)) {
-		node.setAttribute(name, value);
-	}
-	return node;
-}
 
 function resultText(task) {
 	if (task.status === "queued" && task.note) {
@@ -296,17 +292,6 @@ async function showReview(id) {
 	}
 }
 
-function showEvent(event) {
-	const item = element("li", "", { "data-kind": event.kind });
-	const label = event.name ? `${event.kind} ${event.name}` : event.kind;
-	item.append(element("b", `${event.time.slice(11, 19)} ${label}`), element("pre", event.text));
-	const atEnd = transcript.scrollTop + transcript.clientHeight >= transcript.scrollHeight - 30;
-	transcript.append(item);
-	if (atEnd) {
-		transcript.scrollTop = transcript.scrollHeight;
-	}
-}
-
 // follow reads the transcript stream of one task. The stream ends when the run ends, and a later run opens a new one.
 async function follow(id, signal) {
 	let after = 0;
@@ -326,7 +311,7 @@ async function follow(id, signal) {
 				for (const line of lines.filter(Boolean)) {
 					const event = JSON.parse(line);
 					after = event.seq;
-					showEvent(event);
+					transcript.add(event);
 				}
 			}
 		} catch {
@@ -339,7 +324,7 @@ async function follow(id, signal) {
 function select(id) {
 	stream?.abort();
 	selected = id;
-	transcript.replaceChildren();
+	transcript.clear();
 	stream = new AbortController();
 	follow(id, stream.signal);
 	showReview(id);
